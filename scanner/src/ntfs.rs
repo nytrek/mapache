@@ -37,14 +37,27 @@ pub fn parse_boot(b: &[u8]) -> Result<Boot, String> {
     }
     let bytes_per_sector = u16le(b, 0x0B) as u64;
     let spc = b[0x0D];
-    let sectors_per_cluster = if spc > 0x80 { 1u64 << (256 - spc as u32) } else { spc as u64 };
+    let sectors_per_cluster = if spc > 0x80 {
+        1u64 << (256 - spc as u32)
+    } else {
+        spc as u64
+    };
     let cluster_size = bytes_per_sector * sectors_per_cluster;
     let raw = b[0x40] as i8;
-    let record_size = if raw < 0 { 1u64 << (-(raw as i32)) } else { raw as u64 * cluster_size };
+    let record_size = if raw < 0 {
+        1u64 << (-(raw as i32))
+    } else {
+        raw as u64 * cluster_size
+    };
     if bytes_per_sector == 0 || cluster_size == 0 || record_size < 512 {
         return Err("invalid NTFS boot sector".into());
     }
-    Ok(Boot { bytes_per_sector, cluster_size, mft_cluster: u64le(b, 0x30), record_size })
+    Ok(Boot {
+        bytes_per_sector,
+        cluster_size,
+        mft_cluster: u64le(b, 0x30),
+        record_size,
+    })
 }
 
 /// Decode a data run list into (first cluster, cluster count) extents. Sparse runs are skipped.
@@ -169,7 +182,10 @@ pub fn parse_record(rec: &[u8]) -> Option<Record> {
                     let n = v[0x40] as usize;
                     if v[0x41] != NAMESPACE_DOS && v.len() >= 0x42 + 2 * n {
                         let units: Vec<u16> = (0..n).map(|k| u16le(v, 0x42 + 2 * k)).collect();
-                        r.names.push(Name { parent: u64le(v, 0) & REF_MASK, name: String::from_utf16_lossy(&units) });
+                        r.names.push(Name {
+                            parent: u64le(v, 0) & REF_MASK,
+                            name: String::from_utf16_lossy(&units),
+                        });
                     }
                 }
             }
@@ -219,7 +235,9 @@ mod tests {
     #[test]
     fn runs_with_negative_and_sparse_offsets() {
         // 0x21: 1 length byte, 2 offset bytes. Second run goes back 0x10 clusters; third is sparse.
-        let b = [0x21, 0x08, 0x00, 0x01, 0x21, 0x04, 0xF0, 0xFF, 0x01, 0x05, 0x00];
+        let b = [
+            0x21, 0x08, 0x00, 0x01, 0x21, 0x04, 0xF0, 0xFF, 0x01, 0x05, 0x00,
+        ];
         assert_eq!(parse_runs(&b), vec![(0x100, 8), (0xF0, 4)]);
     }
 
@@ -232,7 +250,10 @@ mod tests {
         b[0x30..0x38].copy_from_slice(&786432u64.to_le_bytes());
         b[0x40] = 0xF6; // -10 -> 1024-byte records
         let boot = parse_boot(&b).unwrap();
-        assert_eq!((boot.cluster_size, boot.record_size, boot.mft_cluster), (4096, 1024, 786432));
+        assert_eq!(
+            (boot.cluster_size, boot.record_size, boot.mft_cluster),
+            (4096, 1024, 786432)
+        );
     }
 
     fn record_with(attrs: &[Vec<u8>], flags: u16) -> Vec<u8> {
@@ -287,12 +308,21 @@ mod tests {
         nonres[8] = 1;
         nonres[0x30..0x38].copy_from_slice(&5_000_000u64.to_le_bytes());
         let mut rec = record_with(
-            &[file_name(42, 1, "Video.mp4"), file_name(42, NAMESPACE_DOS, "VIDEO~1.MP4"), nonres], 1);
+            &[
+                file_name(42, 1, "Video.mp4"),
+                file_name(42, NAMESPACE_DOS, "VIDEO~1.MP4"),
+                nonres,
+            ],
+            1,
+        );
         assert!(apply_fixups(&mut rec));
         assert_eq!(&rec[510..512], &[0x11, 0x11]);
         let r = parse_record(&rec).unwrap();
         assert_eq!(r.names.len(), 1, "DOS short names are skipped");
-        assert_eq!((r.names[0].parent, r.names[0].name.as_str()), (42, "Video.mp4"));
+        assert_eq!(
+            (r.names[0].parent, r.names[0].name.as_str()),
+            (42, "Video.mp4")
+        );
         assert_eq!(r.size, Some(5_000_000));
         assert!(!r.is_dir);
     }

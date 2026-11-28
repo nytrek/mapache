@@ -30,13 +30,28 @@ struct Opts {
 }
 
 fn parse_args() -> Result<Opts, String> {
-    let mut o = Opts { drive: 'C', summary: false, big_min: 200 << 20, top_n: 60 };
+    let mut o = Opts {
+        drive: 'C',
+        summary: false,
+        big_min: 200 << 20,
+        top_n: 60,
+    };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--summary" => o.summary = true,
-            "--big-min" => o.big_min = args.next().and_then(|v| v.parse().ok()).ok_or("--big-min needs bytes")?,
-            "--top" => o.top_n = args.next().and_then(|v| v.parse().ok()).ok_or("--top needs a number")?,
+            "--big-min" => {
+                o.big_min = args
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .ok_or("--big-min needs bytes")?
+            }
+            "--top" => {
+                o.top_n = args
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .ok_or("--top needs a number")?
+            }
             d if d.len() <= 2 && d.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) => {
                 o.drive = d.chars().next().unwrap().to_ascii_uppercase()
             }
@@ -49,13 +64,15 @@ fn parse_args() -> Result<Opts, String> {
 /// Read every MFT record and merge extension records into their base record.
 fn read_mft(vol: &win::Volume) -> Result<Vec<Option<Record>>, String> {
     let mut boot = vec![0u8; 512];
-    vol.read_at(0, &mut boot).map_err(|e| format!("boot sector: {e}"))?;
+    vol.read_at(0, &mut boot)
+        .map_err(|e| format!("boot sector: {e}"))?;
     let b = ntfs::parse_boot(&boot)?;
     let rs = b.record_size as usize;
 
     // Record 0 is $MFT itself; its $DATA runs say where the rest of the table lives.
     let mut first = vec![0u8; rs.max(b.bytes_per_sector as usize)];
-    vol.read_at(b.mft_cluster * b.cluster_size, &mut first).map_err(|e| format!("$MFT: {e}"))?;
+    vol.read_at(b.mft_cluster * b.cluster_size, &mut first)
+        .map_err(|e| format!("$MFT: {e}"))?;
     first.truncate(rs);
     if !ntfs::apply_fixups(&mut first) {
         return Err("corrupt $MFT record".into());
@@ -71,7 +88,8 @@ fn read_mft(vol: &win::Volume) -> Result<Vec<Option<Record>>, String> {
         let (mut off, end) = (lcn * b.cluster_size, (lcn + len) * b.cluster_size);
         while off < end {
             let n = ((end - off) as usize).min(CHUNK);
-            vol.read_at(off, &mut buf[..n]).map_err(|e| format!("reading MFT: {e}"))?;
+            vol.read_at(off, &mut buf[..n])
+                .map_err(|e| format!("reading MFT: {e}"))?;
             for rec in buf[..n].chunks_exact_mut(rs) {
                 if ntfs::apply_fixups(rec) {
                     if let Some(r) = ntfs::parse_record(rec) {
@@ -101,8 +119,13 @@ fn merge(table: &mut [Option<Record>], id: u64, r: Record) {
         }
         return;
     }
-    let Some(slot) = table.get_mut(r.base as usize) else { return };
-    let base = slot.get_or_insert_with(|| Record { in_use: false, ..Default::default() });
+    let Some(slot) = table.get_mut(r.base as usize) else {
+        return;
+    };
+    let base = slot.get_or_insert_with(|| Record {
+        in_use: false,
+        ..Default::default()
+    });
     base.names.extend(r.names);
     if base.size.is_none() {
         base.size = r.size;
@@ -110,7 +133,11 @@ fn merge(table: &mut [Option<Record>], id: u64, r: Record) {
 }
 
 fn unix_time(ft: u64) -> f64 {
-    if ft == 0 { 0.0 } else { ft as f64 / 1e7 - 11_644_473_600.0 }
+    if ft == 0 {
+        0.0
+    } else {
+        ft as f64 / 1e7 - 11_644_473_600.0
+    }
 }
 
 struct Scan {
@@ -152,10 +179,16 @@ fn build(table: &[Option<Record>], drive: char, big_min: u64, top_n: usize) -> S
             if slot[cur] != UNKNOWN {
                 break slot[cur];
             }
-            let ok = usable(cur).filter(|r| r.is_dir).and_then(|r| r.names.first());
+            let ok = usable(cur)
+                .filter(|r| r.is_dir)
+                .and_then(|r| r.names.first());
             match ok {
-                Some(Name { parent, .. }) if *parent != EXTEND_RECORD && (*parent as usize) < n
-                    && !chain.contains(&cur) && chain.len() < 4096 => {
+                Some(Name { parent, .. })
+                    if *parent != EXTEND_RECORD
+                        && (*parent as usize) < n
+                        && !chain.contains(&cur)
+                        && chain.len() < 4096 =>
+                {
                     chain.push(cur);
                     cur = *parent as usize;
                 }
@@ -170,7 +203,11 @@ fn build(table: &[Option<Record>], drive: char, big_min: u64, top_n: usize) -> S
             }
             let name = &table[d].as_ref().unwrap().names[0].name;
             let base = &dirs[parent_idx].0;
-            let path = if base.ends_with('\\') { format!("{base}{name}") } else { format!("{base}\\{name}") };
+            let path = if base.ends_with('\\') {
+                format!("{base}{name}")
+            } else {
+                format!("{base}\\{name}")
+            };
             dirs.push((path, 0));
             dir_parent.push(parent_idx);
             slot[d] = dirs.len() - 1;
@@ -181,8 +218,18 @@ fn build(table: &[Option<Record>], drive: char, big_min: u64, top_n: usize) -> S
         }
     }
 
-    let mut s = Scan { root, dirs, dir_parent, files: 0, bytes: 0, cloud: 0, big: Vec::new(), top: Vec::new(),
-                       exts: HashMap::new(), records: n };
+    let mut s = Scan {
+        root,
+        dirs,
+        dir_parent,
+        files: 0,
+        bytes: 0,
+        cloud: 0,
+        big: Vec::new(),
+        top: Vec::new(),
+        exts: HashMap::new(),
+        records: n,
+    };
     let mut heap: BinaryHeap<Reverse<(u64, usize, usize)>> = BinaryHeap::new(); // (size, record, link)
     for id in 0..n {
         let Some(r) = usable(id) else { continue };
@@ -215,21 +262,29 @@ fn build(table: &[Option<Record>], drive: char, big_min: u64, top_n: usize) -> S
             }
             if size >= big_min {
                 let path = join(&s.dirs[p].0, &nm.name);
-                s.big.push((path, size, unix_time(r.modified), unix_time(r.created)));
+                s.big
+                    .push((path, size, unix_time(r.modified), unix_time(r.created)));
             }
         }
     }
     let mut top: Vec<_> = heap.into_iter().map(|Reverse(x)| x).collect();
     top.sort_unstable_by_key(|x| Reverse(x.0));
-    s.top = top.into_iter().map(|(size, id, link)| {
-        let nm = &table[id].as_ref().unwrap().names[link];
-        (size, join(&s.dirs[slot[nm.parent as usize]].0, &nm.name))
-    }).collect();
+    s.top = top
+        .into_iter()
+        .map(|(size, id, link)| {
+            let nm = &table[id].as_ref().unwrap().names[link];
+            (size, join(&s.dirs[slot[nm.parent as usize]].0, &nm.name))
+        })
+        .collect();
     s
 }
 
 fn join(dir: &str, name: &str) -> String {
-    if dir.ends_with('\\') { format!("{dir}{name}") } else { format!("{dir}\\{name}") }
+    if dir.ends_with('\\') {
+        format!("{dir}{name}")
+    } else {
+        format!("{dir}\\{name}")
+    }
 }
 
 fn json_str(out: &mut impl Write, s: &str) -> io::Result<()> {
@@ -249,8 +304,11 @@ fn write_json(s: &Scan, elapsed: f64) -> io::Result<()> {
     let mut o = BufWriter::with_capacity(1 << 20, io::stdout().lock());
     o.write_all(b"{\"root\":")?;
     json_str(&mut o, &s.root)?;
-    write!(o, ",\"elapsed\":{elapsed:.3},\"records\":{},\"files\":{},\"bytes\":{},\"cloud\":{}",
-           s.records, s.files, s.bytes, s.cloud)?;
+    write!(
+        o,
+        ",\"elapsed\":{elapsed:.3},\"records\":{},\"files\":{},\"bytes\":{},\"cloud\":{}",
+        s.records, s.files, s.bytes, s.cloud
+    )?;
     o.write_all(b",\"dirs\":[")?;
     for (i, (path, own)) in s.dirs.iter().enumerate() {
         if i > 0 {
@@ -258,7 +316,15 @@ fn write_json(s: &Scan, elapsed: f64) -> io::Result<()> {
         }
         o.write_all(b"[")?;
         json_str(&mut o, path)?;
-        write!(o, ",{own},{}]", if s.dir_parent[i] == usize::MAX { -1 } else { s.dir_parent[i] as i64 })?;
+        write!(
+            o,
+            ",{own},{}]",
+            if s.dir_parent[i] == usize::MAX {
+                -1
+            } else {
+                s.dir_parent[i] as i64
+            }
+        )?;
     }
     o.write_all(b"],\"big\":[")?;
     for (i, (path, size, mtime, ctime)) in s.big.iter().enumerate() {
@@ -304,8 +370,10 @@ fn write_summary(s: &Scan, read_s: f64, total_s: f64) {
     println!("cloud-only {:.2} GB", gb(s.cloud));
     println!("time       {total_s:.2} s (MFT read {read_s:.2} s)");
     println!("largest top-level folders:");
-    let mut top: Vec<(u64, &str)> = (1..s.dirs.len()).filter(|&i| s.dir_parent[i] == 0)
-        .map(|i| (totals[i], s.dirs[i].0.as_str())).collect();
+    let mut top: Vec<(u64, &str)> = (1..s.dirs.len())
+        .filter(|&i| s.dir_parent[i] == 0)
+        .map(|i| (totals[i], s.dirs[i].0.as_str()))
+        .collect();
     top.sort_unstable_by_key(|x| Reverse(x.0));
     for (size, path) in top.into_iter().take(8) {
         println!("  {:>9.2} GB  {path}", gb(size));
@@ -324,7 +392,10 @@ fn main() {
     let vol = match win::Volume::open(&format!("\\\\.\\{}:", opts.drive)) {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("mapache-scan: cannot open volume {}: ({e}); run as administrator", opts.drive);
+            eprintln!(
+                "mapache-scan: cannot open volume {}: ({e}); run as administrator",
+                opts.drive
+            );
             std::process::exit(2);
         }
     };
