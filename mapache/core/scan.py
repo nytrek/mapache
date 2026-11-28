@@ -1,8 +1,10 @@
 """Single multithreaded scan of a drive, shared by every module."""
 import heapq
+import json
 import os
 import queue
 import stat
+import subprocess
 import sys
 import threading
 import time
@@ -16,6 +18,8 @@ from .paths import CLOUD_ATTRS, FILE_ATTRIBUTE_REPARSE_POINT, MB, SKIP_TAGS
 
 
 class DriveScan:
+    engine = "walk"
+
     def __init__(self, root, threads: int = None, big_min: int = 200 * MB, topn: int = 60):
         self.root = lp(root)
         self.n = max(1, threads or min(48, (os.cpu_count() or 4) * 4))
@@ -169,3 +173,72 @@ class DriveScan:
             if base == name and (os.sep + name + os.sep) not in k:
                 out.append(p)
         return out
+
+
+# --- MFT scanner (Rust) ---
+PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Absolute locations only: never PATH or an environment variable, since Mapache may run elevated.
+MFT_EXE_CANDIDATES = (
+    os.path.join(PKG_DIR, "bin", "mapache-scan.exe"),
+    os.path.join(os.path.dirname(PKG_DIR), "scanner", "target", "release", "mapache-scan.exe"),
+)
+
+
+def mft_exe():
+    if os.name != "nt":
+        return None
+    return next((p for p in MFT_EXE_CANDIDATES if os.path.isfile(p)), None)
+
+
+class MftScan(DriveScan):
+    """Same data as DriveScan, read from the NTFS Master File Table by mapache-scan.exe."""
+
+    engine = "mft"
+
+    def run(self, progress: bool = True):
+        exe = mft_exe()
+        if not exe:
+            raise OSError("mapache-scan.exe not found")
+        drive = disp(self.root)[:1]
+        if progress:
+            sys.stdout.write(f"\r  {CYN}…{R} {t('scan.scanning')} {B}{disp(self.root)}{R} (MFT)   ")
+            sys.stdout.flush()
+        t0 = time.perf_counter()
+        try:
+            r = subprocess.run([exe, drive, "--big-min", str(self.big_min), "--top", str(self.topn)],
+                               capture_output=True, timeout=300)
+        finally:
+            if progress:
+                sys.stdout.write("\r" + " " * 110 + "\r")
+        if r.returncode != 0:
+            raise OSError(r.stderr.decode("utf-8", "replace").strip() or f"exit {r.returncode}")
+        self.load(json.loads(r.stdout.decode("utf-8")))
+        self.elapsed = time.perf_counter() - t0
+        self._aggregate()
+        return self
+
+    def load(self, data: dict):
+        """Fill the DriveScan structures from mapache-scan's JSON output."""
+        if disp(data["root"]).lower() != disp(self.root).lower():
+            raise ValueError("mapache-scan scanned a different drive")
+        pre = "\\\\?\\"
+        paths = [pre + d[0] for d in data["dirs"]]
+        self.own = {p: d[1] for p, d in zip(paths, data["dirs"])}
+        self.parent = {p: (paths[d[2]] if d[2] >= 0 else None) for p, d in zip(paths, data["dirs"])}
+        self.root = paths[0]
+        self.n = 1
+        self.files, self.bytes, self.cloud = [data["files"]], [data["bytes"]], [data["cloud"]]
+        self.heaps = [[(size, pre + path) for size, path in data["top"]]]
+        self.exts = [defaultdict(int, data["exts"])]
+        self.big = [BigFile(pre + p, size, mtime, ctime) for p, size, mtime, ctime in data["big"]]
+        self.denied = []
+
+
+def scan_drive(root, admin: bool, progress: bool = True) -> DriveScan:
+    """MFT scan when possible (admin, NTFS, scanner present); otherwise the directory walk."""
+    if admin and mft_exe():
+        try:
+            return MftScan(root).run(progress)
+        except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.SubprocessError):
+            pass  # any failure falls back to the directory walk
+    return DriveScan(root).run(progress)

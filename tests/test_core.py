@@ -564,6 +564,40 @@ def test_registry_names_are_case_insensitive():
     assert _audit(reg={pol: {"NoDriveTypeAutorun": 255}})["autorun"].status == "pass"
 
 
+# --- MFT scanner ---
+
+def test_mft_scan_load_and_fallback():
+    import mapache.core.scan as sc
+    data = {"root": "C:\\", "files": 3, "bytes": 700, "cloud": 5,
+            "dirs": [["C:\\", 0, -1], ["C:\\Users", 100, 0], ["C:\\Users\\a", 600, 1]],
+            "big": [["C:\\Users\\a\\big.iso", 600, 1700000000, 1600000000]],
+            "top": [[600, "C:\\Users\\a\\big.iso"], [100, "C:\\Users\\x.txt"]],
+            "exts": {"iso": 600, "txt": 100}}
+    s = sc.MftScan("C:\\")
+    s.load(data)
+    s._aggregate()
+    assert s.size("C:\\Users") == 700 and s.size("C:\\Users\\a") == 600 and s.scanned == 700
+    assert s.files_count == 3 and s.cloud_bytes == 5 and s.dirs_count == 3
+    assert s.top_files(1)[0] == (600, "\\\\?\\C:\\Users\\a\\big.iso")
+    assert s.big[0].path == "\\\\?\\C:\\Users\\a\\big.iso" and s.ext_totals()["iso"] == 600
+    assert s.children[s.root] == ["\\\\?\\C:\\Users"]
+    try:
+        sc.MftScan("D:\\").load(data)
+        raise AssertionError("a scan of another drive must be rejected")
+    except ValueError:
+        pass
+    # Without admin, or if the scanner fails, the directory walk is used
+    d = _tmpdir()
+    (d / "f.bin").write_bytes(b"x" * 10)
+    assert sc.scan_drive(str(d), admin=False, progress=False).engine == "walk"
+    old = sc.MftScan.run
+    sc.MftScan.run = lambda self, progress=True: (_ for _ in ()).throw(OSError("boom"))
+    try:
+        assert sc.scan_drive(str(d), admin=True, progress=False).engine == "walk"
+    finally:
+        sc.MftScan.run = old
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

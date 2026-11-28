@@ -3,7 +3,7 @@ import os
 
 from .fs import ikey, path_size
 from .paths import SYSROOT
-from .scan import DriveScan
+from .scan import DriveScan, scan_drive
 
 
 class Ctx:
@@ -16,7 +16,7 @@ class Ctx:
 
     def ensure_scan(self, root: str = SYSROOT) -> DriveScan:
         if self.scan is None:
-            self.scan = DriveScan(root).run()
+            self.scan = scan_drive(root, self.admin)
         return self.scan
 
     def invalidate(self):
