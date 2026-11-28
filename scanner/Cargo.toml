@@ -1,0 +1,17 @@
+[package]
+name = "mapache-scan"
+version = "0.1.0"
+edition = "2021"
+description = "Fast NTFS scanner for Mapache: reads the MFT directly"
+license = "MIT"
+publish = false
+
+# No dependencies on purpose: Windows APIs are declared by hand in win.rs.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
