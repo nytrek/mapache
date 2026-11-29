@@ -115,7 +115,7 @@ en `%APPDATA%\Mapache\`.
 ## Hoja de ruta
 
 - [x] Limpiador, analizador de disco, desinstalador, auditoría, hardening, privacidad y optimización
-- [ ] Escáner más rápido en Rust (lectura directa de la MFT de NTFS)
+- [x] Escáner más rápido en Rust (lectura directa de la MFT de NTFS, ~5x más rápido)
 - [ ] Interfaz gráfica
 
 ## Reportar vulnerabilidades

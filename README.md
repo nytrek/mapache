@@ -118,7 +118,7 @@ Or double-click `Mapache.bat`. Settings, logs, backups and reports are stored in
 ## Roadmap
 
 - [x] Cleaner, disk report, uninstaller, audit, hardening, privacy and optimization
-- [ ] Faster scanner in Rust (direct NTFS MFT reading)
+- [x] Faster scanner in Rust (direct NTFS MFT reading, ~5x faster)
 - [ ] Graphical interface
 
 ## Security
