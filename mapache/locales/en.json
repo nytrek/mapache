@@ -76,6 +76,7 @@
   "disk.analyzed": "Analyzed",
   "disk.analyzed_line": "{size} in {files} files and {dirs} folders",
   "disk.files_per_s": "files/s",
+  "disk.mft_hint": "Tip: run as Administrator for the fast scan — it reads the NTFS table directly instead of walking folders.",
   "disk.unaccounted": "Unaccounted: {size} used outside the scan",
   "disk.unaccounted_why": "→ restore points (System Volume Information), folders without permission and NTFS metadata.",
   "disk.cloud": "Cloud-only (OneDrive): {size} — not using local space",

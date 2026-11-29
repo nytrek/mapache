@@ -76,6 +76,7 @@
   "disk.analyzed": "Analizado",
   "disk.analyzed_line": "{size} en {files} archivos y {dirs} carpetas",
   "disk.files_per_s": "archivos/s",
+  "disk.mft_hint": "Consejo: ejecuta como Administrador para el escaneo rápido — lee la tabla de NTFS directamente en vez de recorrer carpetas.",
   "disk.unaccounted": "No contabilizado: {size} ocupados fuera del escaneo",
   "disk.unaccounted_why": "→ puntos de restauración (System Volume Information), carpetas sin permiso y metadatos de NTFS.",
   "disk.cloud": "Solo en la nube (OneDrive): {size} — no ocupan espacio local",

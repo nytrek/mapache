@@ -4,6 +4,7 @@ import shutil
 
 from ..core.fs import disp, is_under
 from ..core.paths import GB, MB, PD, USERS
+from ..core.scan import mft_exe
 from ..i18n import t
 from ..ui.console import (B, BLU, CYN, GRN, GRY, MAG, R, RED, YEL, bar, hs, section, size_col,
                           term_width, trunc)
@@ -13,7 +14,7 @@ def _base(p) -> str:
     return os.path.basename(str(p).rstrip("\\/")) or disp(p)
 
 
-def report_header(sc, W):
+def report_header(sc, admin, W):
     root = disp(sc.root)
     section(t("disk.summary", root=root), W)
     du = None
@@ -28,7 +29,9 @@ def report_header(sc, W):
     rate = sc.files_count / sc.elapsed if sc.elapsed else 0
     print(f"  {t('disk.analyzed'):<14} " + t("disk.analyzed_line", size=f"{B}{hs(sc.scanned)}{R}",
                                                 files=f"{sc.files_count:,}", dirs=f"{sc.dirs_count:,}")
-          + f" {GRY}({sc.elapsed:.1f}s · {rate:,.0f} {t('disk.files_per_s')}){R}")
+          + f" {GRY}({sc.elapsed:.1f}s · {rate:,.0f} {t('disk.files_per_s')} · {sc.engine.upper()}){R}")
+    if sc.engine == "walk" and not admin and mft_exe():
+        print(f"  {GRY}{t('disk.mft_hint')}{R}")
     _, rest = os.path.splitdrive(root)
     if du and rest in ("\\", "/", ""):
         missing = du.used - sc.scanned
@@ -188,7 +191,7 @@ def report_denied(sc, admin, W):
 def run(ctx, top: int = 15):
     W = term_width()
     sc = ctx.ensure_scan()
-    report_header(sc, W)
+    report_header(sc, ctx.admin, W)
     report_tree(sc, W)
     report_games(sc, W, top)
     report_types(sc, W)

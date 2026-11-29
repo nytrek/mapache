@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mapache"
-version = "0.7.1"
+version = "0.7.2"
 description = "Windows cleanup, uninstaller, security audit and reversible hardening (terminal UI, zero dependencies)"
 readme = "README.md"
 license = "MIT"

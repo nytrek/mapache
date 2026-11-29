@@ -33,6 +33,7 @@ jobs:
           pip install nuitka
           python -m nuitka --onefile --assume-yes-for-downloads `
             --include-package=mapache --include-package-data=mapache `
+            --include-data-files=mapache/bin/mapache-scan.exe=mapache/bin/mapache-scan.exe `
             --windows-icon-from-ico=assets/branding/mapache.ico `
             --output-filename=mapache.exe --output-dir=dist `
             packaging/mapache_main.py
