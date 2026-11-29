@@ -27,6 +27,9 @@ jobs:
           New-Item -ItemType Directory -Force mapache/bin | Out-Null
           Copy-Item scanner/target/release/mapache-scan.exe mapache/bin/
 
+      # --windows-uac-admin embeds a requireAdministrator manifest: Windows prompts for UAC at
+      # launch. ShellExecute "runas" relaunch works from the Python source but not from the onefile
+      # exe, so the manifest is the reliable way for the packaged build to run elevated.
       - name: Build the executable
         run: |
           python -m pip install --upgrade pip
@@ -34,6 +37,7 @@ jobs:
           python -m nuitka --onefile --assume-yes-for-downloads `
             --include-package=mapache --include-package-data=mapache `
             --include-data-files=mapache/bin/mapache-scan.exe=mapache/bin/mapache-scan.exe `
+            --windows-uac-admin `
             --windows-icon-from-ico=assets/branding/mapache.ico `
             --output-filename=mapache.exe --output-dir=dist `
             packaging/mapache_main.py
