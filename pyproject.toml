@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mapache"
+version = "0.7.0"
+description = "Windows cleanup, uninstaller, security audit and reversible hardening (terminal UI, zero dependencies)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [{ name = "nytrek" }]
+keywords = ["windows", "security", "hardening", "privacy", "uninstaller", "cleanup", "tui"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+]
+# No runtime dependencies on purpose: standard library only.
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/nytrek/mapache"
+Issues = "https://github.com/nytrek/mapache/issues"
+
+[project.scripts]
+mapache = "mapache.app:main"
+
+[tool.setuptools]
+packages = [
+    "mapache",
+    "mapache.core",
+    "mapache.ui",
+    "mapache.modules",
+    "mapache.modules.cleaner",
+    "mapache.modules.programs",
+    "mapache.modules.audit",
+    "mapache.modules.audit.checks",
+    "mapache.modules.harden",
+    "mapache.modules.privacy",
+    "mapache.modules.optimize",
+]
+
+[tool.setuptools.package-data]
+# The bundled Rust scanner, when present (added by the release build).
+mapache = ["locales/*.json", "bin/*"]

@@ -63,6 +63,38 @@ No configuration tool protects against a targeted attack by a well-funded advers
 the common cases: a lost or stolen device, commodity malware, attacks on shared networks and sensitive
 data left on disk.
 
+## Installation
+
+**Executable (no Python needed).** Download `mapache.exe` from the
+[latest release](https://github.com/nytrek/mapache/releases/latest) and run it. Verify the download
+against the published `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash mapache.exe
+```
+
+As a security tool that requests administrator rights and touches the registry, the executable is
+unsigned, so Windows SmartScreen and some antivirus may warn about it. The source builds it in GitHub
+Actions and the release lists each file's SHA-256 so you can check what you downloaded.
+
+**From source (any platform with Python 3.12+).**
+
+```powershell
+git clone https://github.com/nytrek/mapache
+cd mapache
+python -m mapache
+```
+
+Or install it as a command with pip (still zero dependencies):
+
+```powershell
+pip install git+https://github.com/nytrek/mapache
+mapache
+```
+
+The faster NTFS scanner is a separate Rust binary; the source build falls back to the Python scanner
+when it is absent, so Mapache works either way.
+
 ## Usage
 
 Requires Windows 10 or 11 and Python 3 (tested on 3.14). Some features need administrator rights;

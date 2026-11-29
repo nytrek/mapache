@@ -59,6 +59,38 @@ Ninguna herramienta de configuración protege de un ataque dirigido por un adver
 Mapache apunta a los casos comunes: robo o pérdida del equipo, malware común, ataques en redes
 compartidas y datos sensibles que quedan en el disco.
 
+## Instalación
+
+**Ejecutable (sin Python).** Descarga `mapache.exe` de la
+[última versión](https://github.com/nytrek/mapache/releases/latest) y ábrelo. Verifica la descarga
+contra el `SHA256SUMS.txt` publicado:
+
+```powershell
+Get-FileHash mapache.exe
+```
+
+Al ser una herramienta de seguridad que pide permisos de administrador y toca el registro, el ejecutable
+no está firmado, así que SmartScreen de Windows y algún antivirus pueden avisar. El código se compila en
+GitHub Actions y la versión publica el SHA-256 de cada archivo para que compruebes lo que descargaste.
+
+**Desde el código (cualquier sistema con Python 3.12+).**
+
+```powershell
+git clone https://github.com/nytrek/mapache
+cd mapache
+python -m mapache
+```
+
+O instálalo como comando con pip (sigue sin dependencias):
+
+```powershell
+pip install git+https://github.com/nytrek/mapache
+mapache
+```
+
+El escáner NTFS rápido es un binario de Rust aparte; si no está, el código usa el escáner de Python, así
+que Mapache funciona igual.
+
 ## Uso
 
 Requiere Windows 10 u 11 y Python 3 (probado en 3.14). Algunas funciones necesitan permisos de
