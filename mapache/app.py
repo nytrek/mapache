@@ -9,7 +9,7 @@ from .core.elevate import is_admin, relaunch_admin
 from .i18n import t
 from .modules import audit, cleaner, diskreport, harden, optimize, privacy, programs
 from .ui import selector
-from .ui.console import GRN, R, YEL, is_yes, pause
+from .ui.console import GRN, GRY, R, YEL, is_yes, pause
 
 MODULES = {
     "clean": cleaner.run,
@@ -86,6 +86,8 @@ def main(argv=None):
                 print(f"  {GRN}{t('app.elevated_opened')}{R}")
                 return
             print(f"  {YEL}{t('app.elevate_failed')}{R}")
+            if os.environ.get("MAPACHE_ELEVATE_ERR"):
+                print(f"  {GRY}({os.environ['MAPACHE_ELEVATE_ERR']}){R}")
 
     ctx = Ctx(admin, dry=args.simulate)
     try:
