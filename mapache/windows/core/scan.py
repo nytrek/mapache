@@ -180,7 +180,7 @@ PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Absolute locations only: never PATH or an environment variable, since Mapache may run elevated.
 MFT_EXE_CANDIDATES = (
     os.path.join(PKG_DIR, "bin", "mapache-scan.exe"),
-    os.path.join(os.path.dirname(PKG_DIR), "scanner", "target", "release", "mapache-scan.exe"),
+    os.path.join(os.path.dirname(os.path.dirname(PKG_DIR)), "scanner", "windows", "target", "release", "mapache-scan.exe"),
 )
 
 

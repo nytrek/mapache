@@ -8,22 +8,22 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from mapache import i18n  # noqa: E402
-from mapache.core.ctx import Ctx  # noqa: E402
-from mapache.core.log import Log  # noqa: E402
-from mapache.core.model import BigFile, Item  # noqa: E402
-from mapache.core.scan import DriveScan  # noqa: E402
-from mapache.modules.cleaner import GROUPS  # noqa: E402
-from mapache.modules.cleaner.dups import find_duplicates, in_skipped_dir  # noqa: E402
-from mapache.modules.cleaner.vms import VBox, family  # noqa: E402
-from mapache.modules.diskreport import CATEGORIES  # noqa: E402
-from mapache.ui import selector  # noqa: E402
+from mapache.windows import i18n  # noqa: E402
+from mapache.windows.core.ctx import Ctx  # noqa: E402
+from mapache.windows.core.log import Log  # noqa: E402
+from mapache.windows.core.model import BigFile, Item  # noqa: E402
+from mapache.windows.core.scan import DriveScan  # noqa: E402
+from mapache.windows.modules.cleaner import GROUPS  # noqa: E402
+from mapache.windows.modules.cleaner.dups import find_duplicates, in_skipped_dir  # noqa: E402
+from mapache.windows.modules.cleaner.vms import VBox, family  # noqa: E402
+from mapache.windows.modules.diskreport import CATEGORIES  # noqa: E402
+from mapache.windows.ui import selector  # noqa: E402
 
-LOC = ROOT / "mapache" / "locales"
-PKG = ROOT / "mapache"
+LOC = ROOT / "mapache" / "windows" / "locales"
+PKG = ROOT / "mapache" / "windows"
 _TMP = []
 
 
@@ -55,7 +55,7 @@ def used_keys() -> set:
         src = py.read_text(encoding="utf-8")
         keys |= set(re.findall(r"\bt\(\s*[\"']([a-z_]+\.[a-z_.]+)[\"']", src))
         keys |= set(re.findall(r"[\"']((?:clean\.step|dl\.note)_[a-z]+)[\"']", src))
-    from mapache.app import MENU
+    from mapache.windows.app import MENU
     for k, _ in MENU:
         keys |= {f"menu.{k}", f"menu.{k}.desc"}
     keys |= {f"group.{g}" for g in GROUPS}
@@ -124,7 +124,7 @@ def test_duplicates():
 
 def test_node_modules_only_user_projects():
     # node_modules under Program Files or editor extensions belong to installed programs
-    from mapache.core.fs import in_tool_dir
+    from mapache.windows.core.fs import in_tool_dir
     assert in_tool_dir(r"C:\Program Files\nodejs")
     assert in_tool_dir(r"C:\Program Files (x86)\Microsoft Visual Studio\x\Webviews")
     assert in_tool_dir(r"C:\Users\x\.vscode\extensions\ext")
@@ -174,7 +174,7 @@ def test_log_dry_run_does_not_delete():
     d = _tmpdir()
     f = d / "keep.txt"
     f.write_text("x")
-    from mapache.core.fs import rm
+    from mapache.windows.core.fs import rm
     log = Log(d / "t.log", dry=True)
     rm(f, log)
     log.close()
@@ -184,7 +184,7 @@ def test_log_dry_run_does_not_delete():
 # --- Programs ---
 
 def test_uninstaller_plan():
-    from mapache.core.uninstaller import exe_from, plan, split_cmd
+    from mapache.windows.core.uninstaller import exe_from, plan, split_cmd
     assert split_cmd(r"C:\Program Files\App X\uninst.exe /S") == (r"C:\Program Files\App X\uninst.exe", "/S")
     assert split_cmd(r'"C:\A B\u.exe" --x') == (r"C:\A B\u.exe", "--x")
     assert exe_from(r'"C:\A\app.exe",0') == r"C:\A\app.exe"
@@ -209,7 +209,7 @@ def test_uninstaller_plan():
 def test_userassist_and_prefetch_parsing():
     import codecs
     import struct
-    from mapache.modules.programs import lastuse
+    from mapache.windows.modules.programs import lastuse
     ft = int((1_700_000_000 + lastuse.EPOCH_DIFF) * 1e7)
     data = bytearray(72)
     struct.pack_into("<I", data, 4, 7)
@@ -249,7 +249,7 @@ def test_userassist_and_prefetch_parsing():
 
 def test_lnk_parsing():
     import struct
-    from mapache.core.lnk import LNK_CLSID, parse_lnk
+    from mapache.windows.core.lnk import LNK_CLSID, parse_lnk
     target = "C:\\Program Files\\App\\app.exe"
     base = target.encode("latin-1") + b"\0"
     li = struct.pack("<7I", 28 + len(base) + 1, 0x1C, 1, 0, 28, 0, 28 + len(base)) + base + b"\0"
@@ -263,8 +263,8 @@ def test_lnk_parsing():
 
 def test_program_filters_and_leftover_names():
     from types import SimpleNamespace as NS
-    from mapache.modules.programs.inventory import critical_kind, is_system_entry
-    from mapache.modules.programs.leftovers import Context, norm
+    from mapache.windows.modules.programs.inventory import critical_kind, is_system_entry
+    from mapache.windows.modules.programs.leftovers import Context, norm
     assert is_system_entry({"DisplayName": "Security Update for Windows (KB5034441)"})
     assert is_system_entry({"DisplayName": "x", "SystemComponent": "1"})
     assert not is_system_entry({"DisplayName": "Discord"})
@@ -314,15 +314,15 @@ def test_program_filters_and_leftover_names():
 # --- Audit ---
 
 def _audit(ps=None, reg=None, **kw):
-    from mapache.modules.audit.checks import run_all
-    from mapache.modules.audit.facts import Facts
+    from mapache.windows.modules.audit.checks import run_all
+    from mapache.windows.modules.audit.facts import Facts
     f = Facts(admin=kw.pop("admin", True), ps=ps or {}, reg=reg or {}, files=kw.pop("files", {}), dma=kw.pop("dma", None))
     f.hiber_size, f.dumps, f.startup_files, f.recent = kw.pop("hiber", 0), kw.pop("dumps", []), [], []
     return {r.id: r for r in run_all(f)}
 
 
 def test_audit_runs_on_empty_facts():
-    from mapache.modules.audit.checks import CATEGORIES, score
+    from mapache.windows.modules.audit.checks import CATEGORIES, score
     i18n.set_lang("es")
     res = _audit()
     assert len(res) >= 45 and all(r.status in ("pass", "warn", "fail", "info", "unknown") for r in res.values())
@@ -336,7 +336,7 @@ def test_audit_runs_on_empty_facts():
 
 
 def test_audit_rules():
-    from mapache.core.paths import WIN
+    from mapache.windows.core.paths import WIN
     lsa =r"HKLM\SYSTEM\CurrentControlSet\Control\Lsa"
     res = _audit(ps={"blshell": 2}, reg={
         r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient": {"EnableMulticast": 0},
@@ -362,8 +362,8 @@ def test_audit_rules():
 
 
 def test_audit_helpers():
-    from mapache.modules.audit.checks.defender import classify_exclusions
-    from mapache.modules.audit.checks.persistence import LOLBIN, is_unquoted, parse_hosts
+    from mapache.windows.modules.audit.checks.defender import classify_exclusions
+    from mapache.windows.modules.audit.checks.persistence import LOLBIN, is_unquoted, parse_hosts
     sus, every = classify_exclusions([r"C:\Users\x\AppData\Roaming\game", r"D:\Tools\burp"], ["powershell.exe"], [".exe"])
     assert len(every) == 4 and len(sus) == 3
     assert LOLBIN.search("powershell -w hidden -enc SQBFAFgA")
@@ -377,9 +377,9 @@ def test_audit_helpers():
 # --- Hardening ---
 
 def test_harden_apply_and_undo_roundtrip():
-    import mapache.modules.harden as harden
-    from mapache.modules.harden import engine
-    from mapache.modules.harden.rules import Rule
+    import mapache.windows.modules.harden as harden
+    from mapache.windows.modules.harden import engine
+    from mapache.windows.modules.harden.rules import Rule
     store = {"a": None, "b": 7}
 
     class Fake(engine.Action):  # in-memory action, does not touch the registry
@@ -426,9 +426,9 @@ def test_harden_apply_and_undo_roundtrip():
 
 
 def test_harden_rules_are_sane():
-    from mapache.modules.audit.checks import REGISTRY, run_all  # noqa: F401
-    from mapache.modules.harden.engine import MpPref, RegValue, from_dict
-    from mapache.modules.harden.rules import BY_ID, GUIDES, LEVELS, RULES
+    from mapache.windows.modules.audit.checks import REGISTRY, run_all  # noqa: F401
+    from mapache.windows.modules.harden.engine import MpPref, RegValue, from_dict
+    from mapache.windows.modules.harden.rules import BY_ID, GUIDES, LEVELS, RULES
     es, en = _load("es"), _load("en")
     for r in RULES:
         assert r.level in LEVELS and r.risk in ("low", "medium", "high")
@@ -461,9 +461,9 @@ def test_harden_rules_are_sane():
 # --- Privacy ---
 
 def test_privacy_rules_are_sane():
-    from mapache.modules.harden.engine import MpPref, RegValue
-    from mapache.modules.privacy import PRIVACY
-    from mapache.modules.privacy import rules as pr
+    from mapache.windows.modules.harden.engine import MpPref, RegValue
+    from mapache.windows.modules.privacy import PRIVACY
+    from mapache.windows.modules.privacy import rules as pr
     es, en = _load("es"), _load("en")
     for r in pr.RULES:
         assert r.level in pr.LEVELS and r.risk in ("low", "medium", "high")
@@ -493,7 +493,7 @@ def test_privacy_rules_are_sane():
     finally:
         pr.browsers = old
     # suite texts fall back to harden.*
-    from mapache.i18n import t
+    from mapache.windows.i18n import t
     assert PRIVACY.tx("title") == t("privacy.title") != t("harden.title")
     assert "privacy.need_admin" not in es and PRIVACY.tx("need_admin") == t("harden.need_admin")
 
@@ -501,11 +501,11 @@ def test_privacy_rules_are_sane():
 # --- Optimize ---
 
 def test_optimize_rules_and_actions():
-    from mapache.modules.harden.engine import from_dict
-    from mapache.modules.harden.rules import Rule
-    from mapache.modules.optimize import OPTIMIZE
-    from mapache.modules.optimize import rules as orl
-    from mapache.modules.optimize.actions import DISABLED_HEX, PowerPlan, StartupOff, TaskOff
+    from mapache.windows.modules.harden.engine import from_dict
+    from mapache.windows.modules.harden.rules import Rule
+    from mapache.windows.modules.optimize import OPTIMIZE
+    from mapache.windows.modules.optimize import rules as orl
+    from mapache.windows.modules.optimize.actions import DISABLED_HEX, PowerPlan, StartupOff, TaskOff
     es, en = _load("es"), _load("en")
     for r in orl.RULES:
         assert r.level in orl.LEVELS
@@ -555,7 +555,7 @@ def test_optimize_rules_and_actions():
 
 def test_registry_names_are_case_insensitive():
     """Registry value names are case-insensitive."""
-    from mapache.core.winreg_util import CIDict
+    from mapache.windows.core.winreg_util import CIDict
     d = CIDict({"NoDriveTypeAutorun": 255})
     assert d.get("NoDriveTypeAutoRun") == 255 and "nodrivetypeautorun" in d and d["NODRIVETYPEAUTORUN"] == 255
     d["NoDriveTypeAutoRun"] = 1  # same name with different casing is not duplicated
@@ -567,7 +567,7 @@ def test_registry_names_are_case_insensitive():
 # --- MFT scanner ---
 
 def test_mft_scan_load_and_fallback():
-    import mapache.core.scan as sc
+    import mapache.windows.core.scan as sc
     data = {"root": "C:\\", "files": 3, "bytes": 700, "cloud": 5,
             "dirs": [["C:\\", 0, -1], ["C:\\Users", 100, 0], ["C:\\Users\\a", 600, 1]],
             "big": [["C:\\Users\\a\\big.iso", 600, 1700000000, 1600000000]],

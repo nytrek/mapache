@@ -36,7 +36,7 @@ def relaunch_admin(extra_args: list) -> bool:
         cwd = os.path.dirname(target) or None
     else:
         args = ["-m", "mapache", *extra_args, "--elevated"]
-        cwd = str(Path(__file__).resolve().parents[2])  # folder that contains the mapache package
+        cwd = str(Path(__file__).resolve().parents[3])  # folder that contains the mapache package
     params = subprocess.list2cmdline(args)
     try:
         import ctypes
