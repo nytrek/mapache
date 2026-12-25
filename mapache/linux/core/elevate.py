@@ -1,0 +1,41 @@
+"""Privilege checks and re-launching as root with sudo or pkexec."""
+import os
+import shutil
+import sys
+
+# Folder that contains the `mapache` package, so the elevated copy imports this same code
+# whatever its working directory (pkexec switches it) and with no PYTHONPATH (sudo resets it).
+_PKG_PARENT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def is_admin() -> bool:
+    try:
+        return os.geteuid() == 0
+    except AttributeError:
+        return False
+
+
+def relaunch_admin(extra=None) -> bool:
+    """Re-exec Mapache as root, in this same terminal.
+
+    On success the current process is replaced and this never returns.
+    If no elevation tool works it returns False and leaves MAPACHE_ELEVATE_ERR set.
+    The elevated copy finds the real user through SUDO_UID / PKEXEC_UID (see paths.py).
+    """
+    extra = list(extra or [])
+    code = f"import sys; sys.path.insert(0, {_PKG_PARENT!r}); from mapache.app import main; main()"
+    cmd = [sys.executable, "-c", code, *extra]
+    for runner in ("sudo", "pkexec"):
+        exe = shutil.which(runner)
+        if not exe:
+            continue
+        args = [exe, *cmd]
+        env_exe = shutil.which("env")
+        term = os.environ.get("TERM")
+        if runner == "pkexec" and env_exe and term:
+            args = [exe, env_exe, f"TERM={term}", *cmd]  # pkexec drops TERM: keep the colors
+        try:
+            os.execv(exe, args)  # replaces this process on success
+        except OSError as e:
+            os.environ["MAPACHE_ELEVATE_ERR"] = str(e)
+    return False
