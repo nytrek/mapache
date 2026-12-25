@@ -1,6 +1,7 @@
 """Privilege checks and re-launching as root with sudo or pkexec."""
 import os
 import shutil
+import subprocess
 import sys
 
 # Folder that contains the `mapache` package, so the elevated copy imports this same code
@@ -36,6 +37,9 @@ def relaunch_admin(extra=None) -> bool:
         term = os.environ.get("TERM")
         if runner == "pkexec" and env_exe and term:
             args = [exe, env_exe, f"TERM={term}", *cmd]  # pkexec drops TERM: keep the colors
+        # A wrong password must bring the user back here, not close Mapache.
+        if runner == "sudo" and subprocess.call([exe, "-v"]) != 0:
+            return False
         try:
             os.execv(exe, args)  # replaces this process on success
         except OSError as e:

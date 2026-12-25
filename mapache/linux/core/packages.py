@@ -1,9 +1,11 @@
 """pacman and Flatpak packages: what can be removed, what must not, and what a removal takes along."""
+import glob
 import os
 import re
 import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from . import privs
@@ -91,25 +93,39 @@ def parse_qi(text: str) -> list:
     return out
 
 
-def installed() -> dict:
-    """{name: Package} of everything pacman has installed."""
-    pkgs = {p.name: p for p in parse_qi(_run(["pacman", "-Qi"]))}
-    for n in _run(["pacman", "-Qmq"]).split():
+def read_all() -> tuple:
+    """({name: Package}, chosen, orphans): everything installed, and what nothing else needs.
+
+    The queries are independent and each one takes a while, so they run at the same time.
+    """
+    launchers = glob.glob("/usr/share/applications/*.desktop")
+    queries = [["pacman", "-Qi"], ["pacman", "-Qmq"], ["pacman", "-Qettq"], ["pacman", "-Qdtq"]]
+    with ThreadPoolExecutor(5) as pool:
+        owners = pool.submit(_owners, launchers)
+        info, foreign, chosen, orphans = pool.map(_run, queries)
+    pkgs = {p.name: p for p in parse_qi(info)}
+    for n in foreign.split():
         if n in pkgs:
             pkgs[n].foreign = True
-    return pkgs
+    for n in owners.result():
+        if n in pkgs:
+            pkgs[n].desktop = True
+
+    def pick(names: str) -> list:
+        return [pkgs[n] for n in names.split() if n in pkgs and not is_protected(n)]
+    return pkgs, pick(chosen), pick(orphans)
 
 
-def removable(pkgs: dict) -> tuple:
-    """(chosen, orphans): packages nothing else needs, without the protected ones."""
-    chosen = [pkgs[n] for n in _run(["pacman", "-Qettq"]).split() if n in pkgs and not is_protected(n)]
-    orphans = [pkgs[n] for n in _run(["pacman", "-Qdtq"]).split() if n in pkgs and not is_protected(n)]
-    if chosen:
-        for line in _run(["pacman", "-Ql", *[p.name for p in chosen]]).splitlines():
-            name, _, path = line.partition(" ")
-            if path.startswith("/usr/share/applications/") and path.endswith(".desktop"):
-                pkgs[name].desktop = True
-    return chosen, orphans
+def _owners(files: list) -> set:
+    """Packages owning these files. pacman fails if some file has no owner, but still lists the rest."""
+    if not files:
+        return set()
+    try:
+        r = subprocess.run(["pacman", "-Qqo", "--", *files], capture_output=True, text=True, timeout=60,
+                           **privs.child_c())
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return set(r.stdout.split())
 
 
 def removal_plan(names: list) -> tuple:

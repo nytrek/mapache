@@ -16,6 +16,7 @@ from collections import defaultdict
 from typing import IO, cast
 
 from ..i18n import t
+from ..ui import screen
 from ..ui.console import COLOR, CYN, GRY, B, R, hs, safe
 from . import privs
 from .fs import ikey
@@ -117,13 +118,20 @@ class DriveScan:
     def _show(self, files: int, size: int, secs: float):
         spin = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
         k, self._frame = self._frame, self._frame + 1
-        if COLOR or k % 25 == 0:
+        if screen.active():
+            screen.progress(t("scan.scanning"), [
+                f"{B}{safe(self.root)}{R}", "",
+                f"{B}{files:>12,}{R} {GRY}{t('scan.files')}{R}", f"{B}{hs(size):>12}{R} {GRY}{t('scan.found')}{R}",
+                f"{GRY}{secs:>11.1f}s{R}"], k)
+        elif COLOR or k % 25 == 0:
             sys.stdout.write(
                 f"\r  {CYN}{spin[k % len(spin)]}{R} {t('scan.scanning')} {B}{safe(self.root)}{R}  "
                 f"{files:>12,} {t('scan.files')}  {hs(size):>10}  {GRY}{secs:5.1f}s{R}   ")
             sys.stdout.flush()
 
     def _clear(self):
+        if screen.active():
+            return
         sys.stdout.write("\r" + " " * 110 + "\r")
 
     def run(self, progress: bool = True):
@@ -160,6 +168,24 @@ class DriveScan:
         self.total = total
         self.scanned = total.get(self.root, 0)
         self.index = {ikey(p): p for p in total}
+
+    def forget(self, path: str, size: int):
+        """Take a deleted file or folder out of the totals."""
+        if path in self.total:
+            inside = path.rstrip(os.sep) + os.sep
+            for p in [p for p in self.total if p == path or p.startswith(inside)]:
+                del self.total[p]
+                self.children.pop(p, None)
+                self.index.pop(ikey(p), None)
+        up = os.path.dirname(path)
+        if path in self.children.get(up, ()):
+            self.children[up].remove(path)
+        while up in self.total:
+            self.total[up] = max(0, self.total[up] - size)
+            if up == self.root:
+                break
+            up = os.path.dirname(up)
+        self.scanned = self.total.get(self.root, 0)
 
     # --- Queries ---
     @property

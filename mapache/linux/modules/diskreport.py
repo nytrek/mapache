@@ -1,12 +1,15 @@
 """Disk usage report: what is using space and where. Read-only."""
+import contextlib
+import io
 import os
+import textwrap
 
 from ..core import inventory, mounts
 from ..core.fs import is_under
 from ..core.paths import CACHE, CONFIG, DATA, GB, HOME, MB, xdg_user_dir
 from ..core.scan import scanner_exe
 from ..i18n import t
-from ..ui import explorer, selector
+from ..ui import explorer, screen, selector
 from ..ui.console import (
     BLU,
     CYN,
@@ -20,12 +23,14 @@ from ..ui.console import (
     ago,
     bar,
     hs,
-    is_yes,
+    meter,
+    pad,
     safe,
     section,
     size_col,
     term_width,
     trunc,
+    width,
 )
 
 
@@ -39,54 +44,72 @@ def _pct(part, whole) -> str:
 
 # --- What to analyze ---
 
-def choose_target():
+def choose_target(title: str):
     """Ask what to analyze. Returns a folder or None."""
     opts = [
         dict(key="home", label=t("disk.t_home", path=str(HOME)), desc=t("disk.t_home.desc"), enabled=True),
         dict(key="all", label=t("disk.t_all"), desc=t("disk.t_all.desc"), enabled=True),
         dict(key="path", label=t("disk.t_path"), desc=t("disk.t_path.desc"), enabled=True),
     ]
-    choice = selector.menu(t("disk.title"), opts, t("disk.subtitle"))
+    choice = selector.menu(title, opts, t("disk.subtitle"))
     if choice == "home":
         return str(HOME)
     if choice == "all":
         return "/"
-    if choice == "path":
-        try:
-            raw = input(f"  {t('disk.ask_path')} ").strip()
-        except EOFError:
+    if choice != "path":
+        return None
+    start = "~/"
+    while True:  # a mistyped folder can be corrected instead of starting over
+        raw = screen.ask_folder(title, t("disk.ask_path"), str(HOME), start)
+        if raw is None:
             return None
-        return resolve_path(raw)
-    return None
+        path = _folder(raw)
+        if os.path.isdir(path):
+            return path
+        screen.message(title, t("disk.bad_path", path=path), YEL)
+        start = raw
+
+
+def _folder(raw: str) -> str:
+    if raw == "~" or raw.startswith("~/"):
+        raw = str(HOME) + raw[1:]  # the user's home, also under sudo
+    return os.path.abspath(raw)
 
 
 def resolve_path(raw: str):
     if not raw:
         return None
-    if raw == "~" or raw.startswith("~/"):
-        raw = str(HOME) + raw[1:]  # the user's home, also under sudo
-    p = os.path.abspath(raw)
+    p = _folder(raw)
     if not os.path.isdir(p):
-        print(f"  {YEL}{t('disk.bad_path', path=p)}{R}")
+        print(f"  {YEL}{t('disk.bad_path', path=safe(p))}{R}")
         return None
     return p
+
+
+def _say(text: str, W: int, col: str = GRY, indent: str = "  "):
+    """Plain text, wrapped to the window."""
+    for i, line in enumerate(textwrap.wrap(text, max(30, W - len(indent) - 2))):
+        print(f"{indent if i == 0 or indent.isspace() else ' ' * len(indent)}{col}{line}{R}")
 
 
 # --- Disks ---
 
 def report_disks(W):
     section(t("disk.disks"), W)
-    for d in mounts.disks():
+    for i, d in enumerate(mounts.disks()):
+        if i:
+            print()
         frac = d["used"] / d["total"] if d["total"] else 0
         col = RED if frac >= 0.9 else YEL if frac >= 0.75 else GRN
-        where = d["targets"][0] + (f" {GRY}{t('disk.subvols', n=len(d['targets']) - 1)}{R}"
+        where = safe(d["targets"][0]) + (f" {GRY}{t('disk.subvols', n=len(d['targets']) - 1)}{R}"
                                    if len(d["targets"]) > 1 else "")
         tags = [d["fs"]] + ([t("disk.encrypted")] if d["encrypted"] else []) \
             + ([t("disk.compressed_tag")] if d["compressed"] else [])
-        print(f"  {B}{where}{R}  {GRY}{d['src']} · {' · '.join(tags)}{R}")
-        print(f"    {bar(frac, 36, col)}  {B}{frac * 100:3.0f}%{R}   "
-              + t("disk.totals", total=f"{B}{hs(d['total'])}{R}", used=f"{B}{hs(d['used'])}{R}",
-                  free=f"{GRN}{B}{hs(d['free'])}{R}"))
+        print(f"  {B}{where}{R}  {GRY}{' · '.join(tags)}{R}")
+        info = t("disk.totals", total=f"{B}{hs(d['total'])}{R}", used=f"{B}{hs(d['used'])}{R}",
+                 free=f"{GRN}{B}{hs(d['free'])}{R}")
+        print(f"  {meter(frac, max(8, min(40, W - width(info) - 12)), col)} {B}{frac * 100:3.0f}%{R}  {info}")
+        print(f"  {GRY}{trunc(d['src'], W - 4)}{R}")
 
 
 # --- Summary of this scan ---
@@ -94,9 +117,9 @@ def report_disks(W):
 def report_header(sc, W):
     section(t("disk.summary", root=safe(sc.root)), W)
     rate = sc.files_count / sc.elapsed if sc.elapsed else 0
-    print(f"  {t('disk.analyzed'):<14} " + t("disk.analyzed_line", size=f"{B}{hs(sc.scanned)}{R}",
-                                              files=f"{sc.files_count:,}", dirs=f"{sc.dirs_count:,}")
-          + f" {GRY}({sc.elapsed:.1f}s · {rate:,.0f} {t('disk.files_per_s')} · {t('disk.engine', name=sc.engine)}){R}")
+    print("  " + t("disk.analyzed_line", size=f"{B}{hs(sc.scanned)}{R}", files=f"{sc.files_count:,}",
+                   dirs=f"{sc.dirs_count:,}"))
+    _say(f"{sc.elapsed:.1f}s · {rate:,.0f} {t('disk.files_per_s')} · {t('disk.engine', name=sc.engine)}", W)
     if not scanner_exe():
         print(f"  {GRY}{t('disk.build_scanner')}{R}")
     d = mounts.disk_of(sc.root)
@@ -113,13 +136,13 @@ def report_header(sc, W):
     gap = d["used"] - on_fs
     if sc.root == "/":
         if gap > GB:
-            print(f"  {YEL}{t('disk.unaccounted', size=hs(gap))}{R}")
-            print(f"  {GRY}  {t('disk.unaccounted_why')}{R}")
+            _say(t('disk.unaccounted', size=hs(gap)), W, YEL)
+            _say(t('disk.unaccounted_why'), W, indent='    ')
     elif gap > GB:
-        print(f"  {CYN}{t('disk.outside', size=hs(gap))}{R}")
-        print(f"  {GRY}  {t('disk.outside_hint')}{R}")
+        _say(t('disk.outside', size=hs(gap)), W, CYN)
+        _say(t('disk.outside_hint'), W, indent='    ')
     if gap < -GB and d["compressed"]:
-        print(f"  {GRY}{t('disk.compressed', size=hs(-gap), root=d['targets'][0])}{R}")
+        _say(t('disk.compressed', size=hs(-gap), root=d['targets'][0]), W)
 
 
 # --- Where the space goes ---
@@ -215,11 +238,10 @@ def report_places(sc, W):
     lw = max(20, min(max(len(t(f"place.{p[0]}")) for p in places), W - 46))
     for pid, size, extras in places:
         label = t(f"place.{pid}")
-        print(f"  {trunc(label, lw):<{lw}} {size_col(size, 10)} {GRY}{_pct(size, whole)}{R} "
+        print(f"  {pad(label, lw)} {size_col(size, 10)} {GRY}{_pct(size, whole)}{R} "
               f"{bar(size / whole, 22, MAG)}")
         if extras:
-            names = "  ·  ".join(f"{n} {GRY}{hs(s)}{R}" for n, s in extras)
-            print(f"  {GRY}  └ {R}{names}")
+            _say("  ·  ".join(f"{n} {hs(s)}".replace(" ", "\u00a0") for n, s in extras), W, indent="    ")
 
 
 # --- Tree, types, files ---
@@ -235,7 +257,7 @@ def report_tree(sc, W):
 
     def line(prefix, con, name, size):
         nw = max(10, name_w - len(prefix) - len(con))
-        print(f"  {GRY}{prefix}{con}{R}{trunc(name, nw):<{nw}} {size_col(size, 10)} "
+        print(f"  {GRY}{prefix}{con}{R}{pad(name, nw)} {size_col(size, 10)} "
               f"{GRY}{size * 100 / scanned:5.1f}%{R} {bar(size / scanned)}")
 
     def walk(node, prefix, depth):
@@ -249,7 +271,7 @@ def report_tree(sc, W):
                 walk(k, prefix + ("   " if last else "│  "), depth + 1)
         if rest >= min_show and shown:
             nw = max(10, name_w - len(prefix) - 3)
-            print(f"  {GRY}{prefix}└─ {trunc(t('disk.others'), nw):<{nw}}{R} {size_col(rest, 10)}")
+            print(f"  {GRY}{prefix}└─ {pad(t('disk.others'), nw)}{R} {size_col(rest, 10)}")
 
     print(f"  {B}{safe(sc.root)}{R}")
     walk(sc.root, "", 0)
@@ -302,8 +324,8 @@ def report_types(sc, W):
         print(f"  {col}■{R} {t('cat.' + cid):<{lw}} {size_col(size, 10)} {GRY}{size * 100 / scanned:5.1f}%{R} "
               f"{bar(size / scanned, 24, col)}")
     top_ext = sorted(merged.items(), key=lambda kv: kv[1], reverse=True)[:10]
-    print(f"\n  {GRY}{t('disk.top_ext')}{R} " + "  ".join(
-        f"{B}.{trunc(x, 20) or t('disk.no_ext')}{R} {GRY}{hs(v)}{R}" for x, v in top_ext))
+    print()
+    _say(t("disk.top_ext") + "  " + "  ·  ".join(f".{x or t('disk.no_ext')} {hs(v)}".replace(" ", "\u00a0") for x, v in top_ext), W)
 
 
 def report_files(sc, W, top):
@@ -334,7 +356,7 @@ def report_games(sc, W, top):
     for g in games[:top]:
         when = t("disk.games_tool") if g["tool"] else (
             t("disk.played", ago=ago(g["last_played"])) if g["last_played"] else t("disk.never_played"))
-        print(f"  {trunc(g['name'], nw):<{nw}} {size_col(g['size'], 10)}  {bar(g['size'] / biggest, 16, MAG)}"
+        print(f"  {pad(g['name'], nw)} {size_col(g['size'], 10)}  {bar(g['size'] / biggest, 16, MAG)}"
               f"  {GRY}{when}{R}")
     if len(games) > top:
         rest = games[top:]
@@ -358,10 +380,10 @@ def report_packages(W, top):
         nw = max(20, min(40, W - 40))
         cols = 2 if W >= 2 * (nw + 32) else 1
         shown = pkgs[: top * cols]
-        cells = [f"{trunc(n, nw):<{nw}} {size_col(s, 10)} {bar(s / biggest, 10, BLU)}" for s, n in shown]
+        cells = [f"{pad(n, nw)} {size_col(s, 10)} {bar(s / biggest, 10, BLU)}" for s, n in shown]
         for i in range(0, len(cells), cols):
             print("  " + "    ".join(cells[i:i + cols]))
-        print(f"  {GRY}{t('disk.packages_hint')}{R}")
+        _say(t('disk.packages_hint'), W)
     apps = inventory.flatpak_list("app")
     runtimes = inventory.flatpak_list("runtime")
     if apps or runtimes:
@@ -370,7 +392,7 @@ def report_packages(W, top):
         nw = max(20, min(40, W - 40))
         biggest = max([s for s, _, _ in apps + runtimes] or [1]) or 1
         for s, name, app_id in apps[:top]:
-            print(f"  {trunc(name, nw):<{nw}} {size_col(s, 10)} {bar(s / biggest, 16, CYN)}  {GRY}{app_id}{R}")
+            print(f"  {pad(name, nw)} {size_col(s, 10)} {bar(s / biggest, 16, CYN)}  {GRY}{app_id}{R}")
         if runtimes:
             print(f"  {GRY}{t('disk.flatpak_runtimes', n=len(runtimes), size=hs(sum(s for s, _, _ in runtimes)))}{R}")
 
@@ -385,7 +407,7 @@ def report_snapshots(W):
             print(f"  {YEL}{t('disk.snap_noaccess', path=path)}{R}")
         else:
             print(f"  {t('disk.snap_count', n=f'{B}{n}{R}', path=path)}")
-    print(f"  {GRY}{t('disk.snap_why')}{R}")
+    _say(t('disk.snap_why'), W)
 
 
 def report_denied(sc, admin, W):
@@ -393,21 +415,15 @@ def report_denied(sc, admin, W):
         return
     section(t("disk.denied", n=f"{len(sc.denied):,}"), W)
     for p in sorted(sc.denied, key=len)[:5]:
-        print(f"  {GRY}{safe(p)}{R}")
+        print(f"  {GRY}{trunc(str(p), W - 4)}{R}")
     if not admin:
         print(f"  {YEL}{t('disk.run_as_admin')}{R}")
 
 
 # --- Entry points ---
 
-def run(ctx, root=None, top: int = 15):
-    """Full report. `root` None asks what to analyze (in a terminal) or uses the home folder."""
-    if root is None:
-        root = choose_target() if selector.tui_supported() else str(HOME)
-        if root is None:
-            return
+def report(ctx, sc, top: int = 15):
     W = term_width()
-    sc = ctx.ensure_scan(root, exact=True)
     report_disks(W)
     report_header(sc, W)
     report_places(sc, W)
@@ -418,24 +434,44 @@ def run(ctx, root=None, top: int = 15):
     report_packages(W, top)
     report_snapshots(W)
     report_denied(sc, ctx.admin, W)
-    print(f"\n  {GRY}{t('disk.hint_clean')}{R}")
-    if selector.tui_supported():
-        try:
-            ans = input(f"\n  {B}{t('disk.ask_explore')}{R} ")
-        except EOFError:
-            return
-        if is_yes(ans):
-            explorer.explore(sc)
+
+
+def run(ctx, root=None):
+    """Full report. `root` None asks what to analyze (in a terminal) or uses the home folder."""
+    if not screen.tui_supported():
+        report(ctx, ctx.ensure_scan(root or str(HOME), exact=True))
+        print(f"\n  {GRY}{t('disk.hint_clean')}{R}")
+        return
+    title = t("disk.title")
+    with screen.AltScreen():
+        root = root or choose_target(title)
+        while root:
+            sc = ctx.ensure_scan(root, exact=True)
+            screen.progress(title, [t("disk.preparing")])
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text):
+                report(ctx, sc)
+            key = screen.view(title, text.getvalue().splitlines(), info=f"{GRY}{trunc(str(root), 40)}{R}",
+                              keys=t("keys.report"), extra=("e", "r"))
+            if key == "e":
+                _browse(ctx, sc)  # then back to the report, up to date if something was deleted
+            elif key == "r":
+                ctx.invalidate()
+            else:
+                return
+
+
+def _browse(ctx, sc):
+    if explorer.explore(sc, dry=ctx.dry):
+        ctx.invalidate()
 
 
 def explore(ctx, root=None):
     """Scan and go straight to the interactive explorer."""
-    if root is None:
-        root = choose_target() if selector.tui_supported() else str(HOME)
-        if root is None:
-            return
-    sc = ctx.ensure_scan(root, exact=True)
-    if not selector.tui_supported():
+    if not screen.tui_supported():
         print(f"  {YEL}{t('exp.needs_tty')}{R}")
         return
-    explorer.explore(sc)
+    with screen.AltScreen():
+        root = root or choose_target(t("exp.title"))
+        if root:
+            _browse(ctx, ctx.ensure_scan(root, exact=True))

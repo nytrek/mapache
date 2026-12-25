@@ -108,9 +108,14 @@ class Environment(unittest.TestCase):
                 self.assertEqual(paths._xdg("XDG_CACHE_HOME", ".cache"), paths.HOME / ".cache", bad)
 
     def test_elevated_copy_ignores_the_current_folder(self):
-        with mock.patch.object(os, "execv") as ex, mock.patch.object(elevate.shutil, "which", return_value="/x"):
+        with mock.patch.object(os, "execv") as ex, mock.patch.object(elevate.shutil, "which", return_value="/x"), \
+                mock.patch.object(elevate.subprocess, "call", return_value=0) as sudo:
             elevate.relaunch_admin([])
-        self.assertIn("-I", ex.call_args_list[0].args[1])
+            self.assertIn("-I", ex.call_args_list[0].args[1])
+            ex.reset_mock()
+            sudo.return_value = 1  # wrong password: Mapache must stay open as the user
+            self.assertFalse(elevate.relaunch_admin([]))
+            ex.assert_not_called()
 
 
 if __name__ == "__main__":

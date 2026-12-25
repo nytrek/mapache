@@ -4,7 +4,29 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from .paths import TRASH
+from .fs import _mounted_inside, is_under
+from .inventory import virtualbox_vm_dirs
+from .paths import CONFIG, DATA, HOME, STATE, TRASH, _user_dirs
+
+# Folders of the home that hold the session or everything else: never thrown away whole.
+_KEEP = (CONFIG, DATA, STATE, HOME / ".local", HOME / ".ssh", HOME / ".gnupg", HOME / ".var", HOME / ".var/app",
+         HOME / ".mozilla", HOME / ".mozilla/firefox", DATA / "keyrings", CONFIG / "mapache")
+
+
+def why_not(p) -> str:
+    """Text key explaining why `p` must not go to the trash, or '' when it can."""
+    p = Path(os.path.abspath(str(p)))
+    if p == HOME or not is_under(p, HOME):
+        return "trash.outside"
+    if is_under(p, TRASH):
+        return "trash.already"
+    if any(is_under(k, p) for k in (*_KEEP, TRASH, *_user_dirs().values())):
+        return "trash.protected"
+    if any(is_under(vm, p) or is_under(p, vm) for vm in virtualbox_vm_dirs()):
+        return "trash.vm"
+    if not p.is_symlink() and _mounted_inside(p):
+        return "trash.mounted"
+    return ""
 
 
 def move_to_trash(p) -> Path:

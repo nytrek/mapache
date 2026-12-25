@@ -24,10 +24,11 @@ def _phash(p: str, size: int) -> str:
     return h.hexdigest()
 
 
-def _fhash(p: str) -> str:
+def _fhash(p: str, tick=lambda detail: None) -> str:
     h = hashlib.blake2b(digest_size=20)
     with open(p, "rb") as f:
         while True:
+            tick(p)
             chunk = f.read(8 * MB)
             if not chunk:
                 break
@@ -35,7 +36,7 @@ def _fhash(p: str) -> str:
     return h.hexdigest()
 
 
-def find_duplicates(files: list) -> list:
+def find_duplicates(files: list, tick=lambda detail: None) -> list:
     """Group identical files: size, then partial hash, then full hash."""
     by_size = {}
     for b in files:
@@ -56,7 +57,7 @@ def find_duplicates(files: list) -> list:
             by_f = {}
             for b in pg:
                 try:
-                    by_f.setdefault(_fhash(b.path), []).append(b)
+                    by_f.setdefault(_fhash(b.path, tick), []).append(b)
                 except OSError:
                     pass
             groups += [fg for fg in by_f.values() if len(fg) > 1]
@@ -100,7 +101,7 @@ def detect(ctx) -> list:
              and not in_tool_dir(b.path)
              and not ctx.claimed_by(b.path)]
     items = []
-    for g in find_duplicates(cands):
+    for g in find_duplicates(cands, ctx.tick):
         keep = min(g, key=lambda b: (b.ctime, len(b.path)))
         copies = [b for b in g if b is not keep]
         dele = [disp(b.path) for b in copies]

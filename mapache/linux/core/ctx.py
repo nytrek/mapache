@@ -12,6 +12,7 @@ class Ctx:
         self.admin = admin
         self.dry = dry
         self.scan = None
+        self.tick = lambda detail="": None  # long steps call it so the screen stays alive
         self.claimed = []  # paths already offered by a detector
 
     def ensure_scan(self, root=SCAN_ROOT, exact: bool = False):

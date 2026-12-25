@@ -65,7 +65,7 @@ class Trash(unittest.TestCase):
 class CommandLine(unittest.TestCase):
     def test_every_menu_entry_is_a_command(self):
         """`disk` and `explore` once worked from the menu but not as commands."""
-        for name in [k for k, on in app.MENU if on and k not in ("lang", "exit")]:
+        for name in [k for _, k in app.MENU]:
             fn = mock.Mock()
             table = app.TARGETED_MODULES if name in app.TARGETED else app.MODULES
             with mock.patch.dict(table, {name: fn}), mock.patch("builtins.input", return_value="n"), \

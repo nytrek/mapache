@@ -3,7 +3,7 @@ import os
 import time
 from pathlib import Path
 
-from ..ui.console import R, safe
+from ..ui.console import YEL, R, safe
 from .paths import LOG_DIR
 
 
@@ -17,8 +17,9 @@ class Log:
     A log file that cannot be created (permissions, full disk) never stops the work.
     """
 
-    def __init__(self, path: Path, dry: bool):
-        self.dry, self.path = dry, path
+    def __init__(self, path: Path, dry: bool, echo: bool = True):
+        self.dry, self.path, self.echo = dry, path, echo
+        self.warnings = []  # what went wrong or was skipped, to show at the end
         self.f = None
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -40,7 +41,10 @@ class Log:
 
     def __call__(self, msg: str, col: str = ""):
         msg = safe(msg)  # file names must not forge log lines or send terminal codes
-        print(f"      {col}{msg}{R}")
+        if col and col == YEL:
+            self.warnings.append(msg)
+        if self.echo:
+            print(f"      {col}{msg}{R}")
         self._write(f"{time.strftime('%H:%M:%S')}  {msg}\n")
 
     def mark(self, title: str):

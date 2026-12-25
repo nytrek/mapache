@@ -3,15 +3,17 @@ import shutil
 import time
 from contextlib import nullcontext
 
+from ... import config
 from ...core import privs
 from ...core.log import Log, new_log_path
 from ...core.paths import HOME, MB
 from ...i18n import t
-from ...ui import selector
-from ...ui.console import CYN, GRN, GRY, RED, YEL, B, R, hs, section, size_col, term_width
+from ...ui import screen, selector
+from ...ui.console import CYN, GRN, GRY, RED, YEL, B, R, hs, safe, section, size_col, term_width, trunc
 from . import caches, downloads, dups, system
 
-GROUPS = ["safe", "dup", "dl", "sys"]
+GROUPS = ["safe", "sys", "dl", "dup"]
+PERSONAL = {"dl", "dup"}  # the user's own files: deleting them asks for a typed word
 
 # order matters: earlier detectors claim paths so later ones skip them
 DETECTORS = [
@@ -25,21 +27,50 @@ CONFIRM_WORDS = {"BORRAR", "DELETE"}
 ROOT = str(HOME)
 
 
+class _Steps:
+    """Progress of the analysis, on the full screen or as plain lines."""
+
+    def __init__(self):
+        self.done, self.now, self.last, self.n = [], "", 0.0, 0
+
+    def tick(self, detail: str = ""):
+        if screen.active() and time.monotonic() - self.last > 0.1:
+            self.last = time.monotonic()
+            W, _ = screen.size()
+            screen.progress(t("clean.title"), [f"{B}{self.now}{R}", f"{GRY}{trunc(detail, W - 8)}{R}", "",
+                                               *self.done], self.n)
+            self.n += 1
+
+    def start(self, name: str):
+        self.now, self.last = name, 0.0
+        if screen.active():
+            self.tick()
+        else:
+            print(f"   · {name}...", end="", flush=True)
+
+    def end(self, text: str, ok: bool = True):
+        if screen.active():
+            self.done.append(f"{GRN + '✓' if ok else YEL + '!'}{R} {self.now}  {GRY}{text}{R}")
+        else:
+            print(f" {GRY if ok else YEL}{text}{R}")
+
+
 def analyze(ctx) -> list:
     ctx.ensure_scan()
     ctx.claimed = []
-    print(f"\n  {B}{t('clean.analyzing')}{R} {GRY}{t('clean.readonly')}{R}")
-    items = []
+    if not screen.active():
+        print(f"\n  {B}{t('clean.analyzing')}{R} {GRY}{t('clean.readonly')}{R}")
+    items, steps = [], _Steps()
+    ctx.tick = steps.tick
     for key, fn in DETECTORS:
         t0 = time.perf_counter()
-        print(f"   · {t(key)}...", end="", flush=True)
+        steps.start(t(key))
         try:
             found = fn(ctx) or []
             items += found
-            extra = t("clean.found", n=len(found)) if found else ""
-            print(f" {GRY}{extra} {time.perf_counter() - t0:.1f}s{R}")
+            steps.end(f"{t('clean.found', n=len(found))} · {time.perf_counter() - t0:.1f}s")
         except Exception as e:  # a failing detector must not stop the others
-            print(f" {YEL}{t('clean.detector_error', err=str(e))}{R}")
+            steps.end(t("clean.detector_error", err=safe(e)), ok=False)
     items = [it for it in items if it.size < 0 or it.size >= 50 * MB]
     for it in items:
         it.selected = it.level == "rec" and (ctx.admin or not it.admin)
@@ -47,64 +78,127 @@ def analyze(ctx) -> list:
     return items
 
 
+def _show_running(done: list, it, n: int, total: int):
+    W, H = screen.size()
+    lines = [f"{B}{it.title}{R}", f"{GRY}{n} / {total}{R}", "", *done[-(H - 12):]]
+    screen.progress(t("clean.cleaning"), lines, n)
+
+
 def execute(ctx, sel: list):
-    log = Log(new_log_path("clean"), ctx.dry)
+    """Run every action. Returns (freed bytes, log, [(item, freed, warnings)])."""
+    quiet = screen.active()
+    log = Log(new_log_path("clean"), ctx.dry, echo=not quiet)
     free0 = shutil.disk_usage(ROOT).free
-    section(t("clean.cleaning"))
+    if not quiet:
+        section(t("clean.cleaning"))
+    results, done = [], []
     try:
         for n, it in enumerate(sorted(sel, key=lambda x: x.order), 1):
-            print(f"\n  {B}[{n}/{len(sel)}] {it.title}{R}")
+            if quiet:
+                _show_running(done, it, n, len(sel))
+            else:
+                print(f"\n  {B}[{n}/{len(sel)}] {it.title}{R}")
             log.mark(it.title)
-            before = shutil.disk_usage(ROOT).free
+            before, seen, stop = shutil.disk_usage(ROOT).free, len(log.warnings), False
             try:
                 with privs.root() if it.admin else nullcontext():
                     it.action(log)
             except KeyboardInterrupt:
                 log(t("clean.interrupted"), YEL)
-                break
+                stop = True
             except Exception as e:
                 log(t("clean.unexpected", err=str(e)), YEL)
-            gained = shutil.disk_usage(ROOT).free - before
-            if gained > MB and not ctx.dry:
+            gained = 0 if ctx.dry else max(0, shutil.disk_usage(ROOT).free - before)
+            if gained > MB:
                 log(t("clean.freed_item", size=hs(gained)), GRN)
+            warnings = log.warnings[seen:]
+            results.append((it, gained, warnings))
+            done.append(f"{YEL + '!' if warnings else GRN + '✓'}{R} {it.title}")
+            if stop:
+                break
     finally:
         log.close()
     ctx.invalidate()
-    return shutil.disk_usage(ROOT).free - free0, log.path
+    return shutil.disk_usage(ROOT).free - free0, log, results
+
+
+def _summary(ctx, total: int, freed: int, log, results: list) -> list:
+    du = shutil.disk_usage(ROOT)
+    out = [""]
+    if ctx.dry:
+        out.append(f"  {CYN}{B}{t('clean.sim_done', size=hs(total))}{R}")
+    else:
+        out.append("  " + t("clean.summary", freed=f"{GRN}{B}{hs(max(freed, 0))}{R}",
+                            free=f"{B}{hs(du.free)}{R}", total=hs(du.total)))
+        if freed < total // 2:
+            out += [f"  {GRY}{x}{R}" for x in screen.wrap(t("clean.less_freed"), term_width() - 4)]
+    out.append("")
+    for it, _, warnings in results:
+        out.append(f"  {YEL + '!' if warnings else GRN + '✓'}{R} {size_col(it.size)}  {it.title}")
+        out += [f"                {YEL}{trunc(w, term_width() - 18)}{R}" for w in warnings[:4]]
+    return [*out, "", f"  {GRY}{t('clean.log_at', path=str(log.path))}{R}"]
+
+
+def _confirm(ctx, sel: list, total: int) -> bool:
+    if ctx.dry:
+        return True
+    personal = [it for it in sel if it.group in PERSONAL]
+    if screen.active():
+        lines = [""]
+        for g in GROUPS:
+            mine = [it for it in sel if it.group == g]
+            if mine:
+                lines += [f"  {B}{CYN}{t('group.' + g)}{R}", *(f"  {size_col(it.size)}  {it.title}" for it in mine), ""]
+        # Caches rebuild themselves: one key is enough. The user's own files need the word.
+        return screen.confirm(t("clean.will_delete", size=hs(total)), lines,
+                              t("clean.permanent_own", n=len(personal)) if personal else t("clean.ask_caches"),
+                              word=t("clean.confirm_word") if personal else "", accept=CONFIRM_WORDS,
+                              danger=bool(personal))
+    section(t("clean.will_delete", size=hs(total)), term_width())
+    for it in sel:
+        print(f"  {size_col(it.size)}  {it.title}")
+    print(f"\n  {RED}{B}{t('clean.permanent')}{R}")
+    return input(f"  {t('clean.type_confirm', word=B + t('clean.confirm_word') + R)} ").strip().upper() \
+        in CONFIRM_WORDS
 
 
 def run(ctx):
-    W = term_width()
+    with screen.AltScreen() if screen.tui_supported() else nullcontext():
+        _run(ctx)
+
+
+def _run(ctx):
+    tui = screen.active()
     items = analyze(ctx)
     if not items:
-        print(f"\n  {GRN}{t('clean.nothing')}{R}")
+        if tui:
+            screen.message(t("clean.title"), t("clean.nothing"), GRN)
+        else:
+            print(f"\n  {GRN}{t('clean.nothing')}{R}")
         return
-    print(f"\n  {GRY}{t('clean.hint')}{R}")
     sorts = [(t("sort.recommended"), lambda it: (it.level != "rec", -max(it.size, 0))),
              (t("prog.sort_size"), lambda it: -max(it.size, 0)),
              (t("prog.sort_name"), lambda it: it.title.lower())]
-    sel = selector.select(items, ctx.admin, t("clean.title"), group_label=lambda g: t(f"group.{g}"), sorts=sorts)
-    if not sel:
-        print(f"\n  {GRY}{t('clean.nothing_deleted')}{R}")
-        return
-
-    total = sum(max(it.size, 0) for it in sel)
-    section(t("clean.will_delete", size=hs(total)), W)
-    for it in sel:
-        print(f"  {size_col(it.size)}  {it.title}")
-    if not ctx.dry:
-        print(f"\n  {RED}{B}{t('clean.permanent')}{R}")
-        if input(f"  {t('clean.type_confirm', word=B + t('clean.confirm_word') + R)} ").strip().upper() \
-                not in CONFIRM_WORDS:
+    while True:
+        sel = selector.select(items, ctx.admin, screen.titled(t("clean.title"), ctx.dry),
+                              group_label=lambda g: t(f"group.{g}"), sorts=sorts)
+        if not sel:
+            if not tui:
+                print(f"\n  {GRY}{t('clean.nothing_deleted')}{R}")
+            return
+        total = sum(max(it.size, 0) for it in sel)
+        if _confirm(ctx, sel, total):
+            break
+        if not tui:
             print(f"  {GRY}{t('clean.cancelled')}{R}")
             return
+        # full screen: back to the list, with the selection as it was
 
-    freed, log_path = execute(ctx, sel)
-    du = shutil.disk_usage(ROOT)
-    section(t("clean.done"), W)
-    if ctx.dry:
-        print(f"  {CYN}{t('clean.sim_done', size=hs(total))}{R}")
+    freed, log, results = execute(ctx, sel)
+    if not ctx.dry:
+        config.save(last_clean=int(time.time()), last_freed=max(freed, 0))
+    lines = _summary(ctx, total, freed, log, results)
+    if tui:
+        screen.view(screen.titled(t("clean.done"), ctx.dry), lines)
     else:
-        print("  " + t("clean.summary", freed=f"{GRN}{B}{hs(max(freed, 0))}{R}",
-                       free=f"{B}{hs(du.free)}{R}", total=hs(du.total)))
-    print(f"  {GRY}{t('clean.log_at', path=str(log_path))}{R}")
+        print("\n".join(lines))

@@ -4,6 +4,7 @@ import re
 import shutil
 import sys
 import time
+import unicodedata
 
 from ..core.paths import DAY, GB, MB
 from ..i18n import t
@@ -12,21 +13,9 @@ from ..i18n import t
 def enable_ansi() -> bool:
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # ty: ignore[missing-union-attribute]
-    except Exception:
+    except (AttributeError, ValueError):
         pass
-    if not sys.stdout.isatty():
-        return False
-    if os.name == "nt":
-        try:
-            import ctypes
-            k = ctypes.windll.kernel32
-            h = k.GetStdHandle(-11)
-            mode = ctypes.c_uint32()
-            if k.GetConsoleMode(h, ctypes.byref(mode)):
-                k.SetConsoleMode(h, mode.value | 0x0004)
-        except Exception:
-            pass
-    return True
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 
 COLOR = enable_ansi()
@@ -40,9 +29,31 @@ R, B, REV = _c(0), _c(1), _c(7)
 RED, GRN, YEL, BLU, MAG, CYN, GRY = _c(91), _c(92), _c(93), _c(94), _c(95), _c(96), _c(90)
 
 
-def rgb(r: int, g: int, b: int) -> str:
-    return f"\033[38;2;{r};{g};{b}m" if COLOR else ""
+def _truecolor() -> bool:
+    # sudo drops COLORTERM, so terminals known to support it are recognized by name too.
+    return (os.environ.get("COLORTERM", "") in ("truecolor", "24bit")
+            or any(x in os.environ.get("TERM", "") for x in ("kitty", "foot", "alacritty", "ghostty", "wezterm",
+                                                             "direct")))
 
+
+TRUECOLOR = _truecolor()
+
+
+def rgb(r: int, g: int, b: int, back: bool = False) -> str:
+    """Color from RGB, or the nearest one of the 256-color palette."""
+    if not COLOR:
+        return ""
+    if TRUECOLOR:
+        return f"\033[{48 if back else 38};2;{r};{g};{b}m"
+    if max(r, g, b) - min(r, g, b) < 24:
+        n = 232 + min(23, round((r + g + b) / 3 / 256 * 24))
+    else:
+        n = 16 + 36 * round(r / 51) + 6 * round(g / 51) + round(b / 51)
+    return f"\033[{48 if back else 38};5;{n}m"
+
+
+ACC = rgb(110, 220, 230)  # accent: keys, cursor, titles
+HL = rgb(44, 58, 74, back=True) + rgb(240, 245, 250) if COLOR else ""  # row under the cursor
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -61,6 +72,46 @@ def safe(s) -> str:
     A name can carry terminal codes (rewrite the screen, set the clipboard) or fake its order.
     """
     return _UNSAFE.sub("\ufffd", str(s))
+
+
+def width(s: str) -> int:
+    """Terminal cells the text takes: CJK and emoji use two, combining marks none."""
+    s = strip_ansi(s)
+    if s.isascii():
+        return len(s)
+    return sum(_cell(c) for c in s)
+
+
+def _cell(c: str) -> int:
+    if unicodedata.combining(c) or c in "\u200b\u200d\ufe0f":
+        return 0
+    return 2 if unicodedata.east_asian_width(c) in "WF" else 1
+
+
+def clip(s: str, w: int) -> str:
+    """Cut a line that may contain colors to `w` cells."""
+    if width(s) <= w:
+        return s
+    out, used, i = [], 0, 0
+    while i < len(s):
+        m = _ANSI.match(s, i)
+        if m:
+            out.append(m.group())
+            i = m.end()
+            continue
+        used += _cell(s[i])
+        if used > w:
+            break
+        out.append(s[i])
+        i += 1
+    return "".join(out) + R
+
+
+def pad(s, w: int, right: bool = False) -> str:
+    """Plain text in exactly `w` cells: shortened in the middle or filled with spaces."""
+    s = trunc(s, w)
+    fill = " " * max(0, w - width(s))
+    return fill + s if right else s + fill
 
 
 def hs(n) -> str:
@@ -88,21 +139,36 @@ def size_col(n, w: int = 9) -> str:
 
 
 def bar(frac: float, width: int = 20, col: str | None = None) -> str:
-    """Bar made of full blocks only (partial blocks render as boxes in common console fonts)."""
+    """Bar without a track, for columns of numbers. Anything above zero shows at least a dot."""
     frac = max(0.0, min(1.0, frac))
-    s = ("█" * int(round(frac * width))).ljust(width)
+    s = ("━" * int(round(frac * width)) or ("╸" if frac >= 0.005 else "")).ljust(width)
     col = col or (RED if frac >= 0.25 else YEL if frac >= 0.10 else BLU)
     return f"{col}{s}{R}"
 
 
 def trunc(s: str, w: int) -> str:
     s = safe(s)
-    if len(s) <= w:
+    if width(s) <= w:
         return s
     if w < 4:
-        return s[:w]
-    keep = w - 1
-    return s[: keep // 2] + "…" + s[-(keep - keep // 2):]
+        return clip(s, w).removesuffix(R) if COLOR else clip(s, w)
+    left = right = ""
+    room = w - 1
+    for c in s:
+        if width(left) + _cell(c) > room // 2:
+            break
+        left += c
+    for c in reversed(s):
+        if width(right) + _cell(c) > room - room // 2:
+            break
+        right = c + right
+    return left + "…" + right
+
+
+def meter(frac: float, w: int, col: str = "") -> str:
+    """Thin bar with a visible track."""
+    n = int(round(max(0.0, min(1.0, frac)) * w))
+    return f"{col or ACC}{'━' * n}{GRY}{'─' * (w - n)}{R}"
 
 
 def term_width(cap: int = 130) -> int:
@@ -158,20 +224,17 @@ _WORDMARK = [
 _GRAD = [(90, 240, 220), (80, 210, 240), (95, 170, 250),
          (140, 140, 250), (190, 120, 240), (225, 110, 215)]
 
+
+def wordmark() -> list:
+    """The MAPACHE wordmark with a vertical gradient, as colored lines."""
+    return [f"{rgb(*_GRAD[i])}{B}{line}{R}" for i, line in enumerate(_WORDMARK)]
+
+
 def banner():
-    """Colorful splash: the MAPACHE wordmark with a vertical gradient."""
+    """Splash for the commands that print to the normal terminal."""
     W = term_width()
-    if not COLOR:
-        print()
-        for line in _WORDMARK:
-            print("  " + line)
-        print("  " + t("app.tagline") + "\n")
-        return
-    aw = max(len(line) for line in _WORDMARK)
-    print()
-    for i, line in enumerate(_WORDMARK):
-        pad = " " * max(0, (W - aw) // 2)
-        r, g, b = _GRAD[i]
-        print(f"{pad}{rgb(r, g, b)}{B}{line}{R}")
     tag = t("app.tagline")
+    print()
+    for line in wordmark():
+        print(" " * max(0, (W - len(_WORDMARK[0])) // 2) + line)
     print(f"{' ' * max(0, (W - len(tag)) // 2)}{CYN}{tag}{R}\n")
