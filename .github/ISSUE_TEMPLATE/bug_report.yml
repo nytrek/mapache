@@ -1,0 +1,27 @@
+name: Bug report / Reportar un error
+description: Something does not work as expected. English or Spanish / Algo no funciona. En inglés o español.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove private data (names, paths, keys) from what you paste. Quita los datos privados de lo que pegues.
+  - type: dropdown
+    id: system
+    attributes:
+      label: System / Sistema
+      options: [Windows 11, Windows 10, Arch or derivative, Other Linux]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mapache version / Versión de Mapache
+      description: "mapache --version"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and how to repeat it / Qué pasó y cómo repetirlo
+    validations:
+      required: true

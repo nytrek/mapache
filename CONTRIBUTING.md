@@ -5,29 +5,63 @@ Thanks for your interest. This document describes how the code is organized and 
 ## Ground rules
 
 - **Standard library only.** No third-party packages.
-- **Every visible string goes through `t("key")`** and lives in both `mapache/locales/en.json` and
-  `mapache/locales/es.json`. The tests check that both files have the same keys and placeholders.
+- **Every visible string goes through `t("key")`** and lives in both `locales/en.json` and
+  `locales/es.json` of its platform. The tests check that both files have the same keys and placeholders.
 - **Nothing is deleted or changed without an explicit selection and confirmation**, and everything must
   honor `--simulate` (`log.dry`).
 - **Settings must be reversible.** Every action reads the current state, applies, and can revert to the
   exact previous value.
+- **On Linux, work as the user.** Root is only for system tasks, inside `privs.root()`.
 - **Never disable Microsoft Defender**, and never offer to disable security software.
 - **Never interpolate variable data into PowerShell.** Pass it through `$env:MAPACHE_*` variables.
 - Comments in English, short, explaining *why* rather than *what*.
 - Test destructive features with `python -m mapache --simulate` before running them for real.
 
-Run the tests before opening a pull request:
+Run the tests of your system before opening a pull request. They only use temporary folders; GitHub runs both sets.
 
 ```
-python tests/test_core.py
+make check                          # Linux
+python tests/windows/test_core.py   # Windows
 ```
-
-They run on any OS and use temporary folders only.
 
 ## Layout
 
 ```
 mapache/
+  app.py              starts the version for this system
+  linux/              Linux version
+  windows/            Windows version
+scanner/
+  linux/              parallel folder walk (Rust)
+  windows/            NTFS file table reader (Rust)
+tests/
+  linux/  windows/
+```
+
+Both versions share the design, not the code: a change in one cannot break the other. Each has its own `locales/`,
+`core/`, `ui/` and `modules/`.
+
+### Linux (`mapache/linux/`)
+
+```
+  app.py              arguments, sudo and main menu
+  core/
+    privs.py          drops root and takes it back only for system tasks
+    fs.py, trash.py   safe deletion and the desktop trash
+    mounts.py         real disks versus virtual and network ones
+    scan.py           runs the Rust scanner; Python walk as a fallback
+    packages.py       pacman and Flatpak
+    inventory.py      packages, games, VMs and snapshots for the report
+  ui/
+    screen.py         full-screen drawing, keys, scroll and confirmations
+    selector.py       lists and menus
+    explorer.py       folder browser
+  modules/            cleaner/, diskreport.py, programs.py, audit.py
+```
+
+### Windows (`mapache/windows/`)
+
+```
   app.py              arguments, elevation and main menu
   i18n.py             t(), language detection
   config.py           %APPDATA%\Mapache\config.json
@@ -56,9 +90,9 @@ mapache/
     harden/           engine.py (actions), rules.py (rules as data), __init__.py (Suite: apply/undo/guides)
     privacy/          rules.py on the hardening engine
     optimize/         actions.py and rules.py (fixed + dynamic rules) on the hardening engine
-tests/
-  test_core.py
 ```
+
+The rest of this guide is about the Windows version, except where it says otherwise.
 
 ## Core concepts
 
@@ -76,8 +110,8 @@ it and only print what they would do.
 
 ## Adding a cleaner detector
 
-1. Create `mapache/modules/cleaner/<name>.py` with `detect(ctx) -> list[Item]`.
-2. Add it to `DETECTORS` in `mapache/modules/cleaner/__init__.py`. Order matters because of claims.
+1. Create `modules/cleaner/<name>.py` with `detect(ctx) -> list[Item]`.
+2. Add it to `DETECTORS` in `modules/cleaner/__init__.py`. Order matters because of claims.
 3. Add its texts to both locale files.
 
 Detectors that use the whole-drive scan must restrict themselves to user folders and skip program and
@@ -85,7 +119,7 @@ tool folders (`fs.in_tool_dir`).
 
 ## Adding an audit check
 
-Checks live in `mapache/modules/audit/checks/<category>.py`:
+Checks live in `modules/audit/checks/<category>.py`:
 
 ```python
 @check("my_check", "system", 2, refs=("ATT&CK T1234",), harden="sys.my_setting")
@@ -127,5 +161,5 @@ The shared flow in `harden/__init__.py` (`Suite`) handles selection, restore poi
 
 ## Adding a language
 
-Copy `mapache/locales/en.json` to `<code>.json`, translate the values (keep the `{placeholders}`), and add
-the language to `LANGS` in `mapache/i18n.py`.
+In each platform's folder, copy `locales/en.json` to `<code>.json`, translate the values (keep the `{placeholders}`), and add
+the language to `LANGS` in its `i18n.py`.

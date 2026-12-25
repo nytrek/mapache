@@ -1,3 +1,3 @@
-"""Mapache - cleanup, uninstaller, security audit and hardening for Windows."""
-__version__ = "0.7.3"
+"""Mapache: free up space, manage programs and check the security of Windows and Linux."""
+__version__ = "0.8.0"
 APP_NAME = "Mapache"

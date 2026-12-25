@@ -4,18 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mapache"
-version = "0.7.3"
-description = "Windows cleanup, uninstaller, security audit and reversible hardening (terminal UI, zero dependencies)"
+version = "0.8.0"
+description = "Free up space, manage programs and check the security of Windows and Linux (terminal UI, zero dependencies)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 authors = [{ name = "nytrek" }]
-keywords = ["windows", "security", "hardening", "privacy", "uninstaller", "cleanup", "tui"]
+keywords = ["windows", "linux", "arch", "disk-usage", "security", "hardening", "privacy", "uninstaller", "cleanup", "tui"]
 classifiers = [
     "Environment :: Console",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
 ]
 # No runtime dependencies on purpose: standard library only.
 dependencies = []
@@ -27,21 +27,27 @@ Issues = "https://github.com/nytrek/mapache/issues"
 [project.scripts]
 mapache = "mapache.app:main"
 
-[tool.setuptools]
-packages = [
-    "mapache",
-    "mapache.core",
-    "mapache.ui",
-    "mapache.modules",
-    "mapache.modules.cleaner",
-    "mapache.modules.programs",
-    "mapache.modules.audit",
-    "mapache.modules.audit.checks",
-    "mapache.modules.harden",
-    "mapache.modules.privacy",
-    "mapache.modules.optimize",
-]
+[dependency-groups]
+dev = ["ruff", "ty"]
+
+[tool.setuptools.packages.find]
+include = ["mapache*"]
 
 [tool.setuptools.package-data]
-# The bundled Rust scanner, when present (added by the release build).
-mapache = ["locales/*.json", "bin/*"]
+# bin/ holds the Rust scanner when it was bundled.
+"mapache.linux" = ["locales/*.json", "bin/*"]
+"mapache.windows" = ["locales/*.json", "bin/*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/windows/**" = ["B007", "B905", "UP036"]
+
+[tool.ty.environment]
+python-version = "3.12"

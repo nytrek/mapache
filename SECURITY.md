@@ -1,6 +1,6 @@
 # Security Policy
 
-Mapache runs with administrator rights, deletes files and changes system settings, so security issues
+Mapache can run with administrator rights (or root on Linux), deletes files and changes system settings, so security issues
 are taken seriously.
 
 ## Reporting a vulnerability
@@ -18,7 +18,8 @@ Examples of what counts as a vulnerability:
 
 - Privilege escalation through an elevated Mapache process (for example, data from a user-writable
   location such as HKCU being executed or trusted with admin rights).
-- Command or PowerShell injection through file names, registry values or other system data.
+- On Linux, using root on files that a normal user controls (for example, through a symbolic link).
+- Command, terminal or PowerShell injection through file names, registry values or other system data.
 - Deleting or modifying something outside what the user selected and confirmed.
 - An undo that does not restore the previous state, or backups that are not taken.
 - Any path that disables Microsoft Defender or other security software.
