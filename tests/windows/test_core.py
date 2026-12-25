@@ -631,6 +631,23 @@ def test_personal_files_are_never_preselected():
     assert [(i.title, i.level) for i in found] == [("game.zip", "opt")]
 
 
+def test_never_deletes_the_folder_it_runs_from():
+    from mapache.windows.core import fs
+    d = _tmpdir()
+    own = d / "onefile_1" / "mapache" / "windows" / "core"
+    own.mkdir(parents=True)
+    (d / "junk").mkdir()
+    old, fs.__file__ = fs.__file__, str(own / "fs.py")
+    log = Log(d.parent / f"{d.name}.log", dry=False)
+    try:
+        fs.clear_contents(d, log)
+    finally:
+        fs.__file__ = old
+        log.close()
+        os.remove(log.path)
+    assert own.is_dir() and not (d / "junk").exists()
+
+
 def test_leaves_the_current_folder():
     from mapache.windows.core.elevate import leave_current_dir
     old = os.getcwd()

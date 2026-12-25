@@ -175,12 +175,23 @@ def rm(p, log) -> bool:
     return ok
 
 
+def _holds_mapache(path: str) -> bool:
+    """True for the folder Mapache runs from: the executable unpacks itself into %TEMP%."""
+    for parent in Path(__file__).resolve().parents:
+        try:
+            if parent.name.lower() == os.path.basename(path).lower() and os.path.samefile(parent, path):
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def clear_contents(p, log, keep=()) -> bool:
     s = lp(p)
     if not os.path.isdir(s):
         return rm(p, log) if os.path.lexists(s) else True
     try:
-        entries = [e for e in os.scandir(s) if e.name.lower() not in keep]
+        entries = [e for e in os.scandir(s) if e.name.lower() not in keep and not _holds_mapache(e.path)]
     except OSError as e:
         log(t("fs.cant_open", path=disp(p), err=e.strerror), YEL)
         return False
