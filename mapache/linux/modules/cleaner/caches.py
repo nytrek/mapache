@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ...core.fs import clear_contents, clear_paths, del_paths, disp, exists, in_tool_dir, is_under, lp
 from ...core.model import Item
-from ...core.paths import CACHE, CONFIG, DATA, DAY, HOME, IS_ROOT, MB, TRASH
+from ...core.paths import CACHE, CONFIG, DATA, DAY, HOME, MB, TRASH
 from ...core.proc import run_cmd, which
 from ...i18n import t
 from .common import cache_item
@@ -22,7 +22,8 @@ class Collector:
         self.ctx, self.items, self.used = ctx, [], []
 
     def add(self, title, paths, level, note, action=None, order=50):
-        paths = [Path(p) for p in paths if exists(p)]
+        # A cache that is a symlink lives somewhere else: never followed, so never offered.
+        paths = [Path(p) for p in paths if exists(p) and not os.path.islink(p)]
         self.used += paths
         self.items += cache_item(self.ctx, G, title, paths, level, note, action=action, order=order)
 
@@ -48,8 +49,7 @@ def trash(col: Collector):
 # --- Package-manager download caches ---
 
 def _tool_then_clear(cmd: list, paths, log):
-    # As root the tool would clean root's own cache, not the user's: just empty the folders.
-    if which(cmd[0]) and not IS_ROOT:
+    if which(cmd[0]):
         run_cmd(cmd, log)
     clear_paths(paths, log)
 

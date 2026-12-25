@@ -1,7 +1,9 @@
 """Free up space: run detectors, show recommendations, delete the selection."""
 import shutil
 import time
+from contextlib import nullcontext
 
+from ...core import privs
 from ...core.log import Log, new_log_path
 from ...core.paths import HOME, MB
 from ...i18n import t
@@ -55,7 +57,8 @@ def execute(ctx, sel: list):
             log.mark(it.title)
             before = shutil.disk_usage(ROOT).free
             try:
-                it.action(log)
+                with privs.root() if it.admin else nullcontext():
+                    it.action(log)
             except KeyboardInterrupt:
                 log(t("clean.interrupted"), YEL)
                 break

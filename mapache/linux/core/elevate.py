@@ -23,8 +23,10 @@ def relaunch_admin(extra=None) -> bool:
     The elevated copy finds the real user through SUDO_UID / PKEXEC_UID (see paths.py).
     """
     extra = list(extra or [])
-    code = f"import sys; sys.path.insert(0, {_PKG_PARENT!r}); from mapache.app import main; main()"
-    cmd = [sys.executable, "-c", code, *extra]
+    # -I: without it Python would import modules from the current folder, so opening Mapache inside
+    # a folder with a planted json.py would run it as root. append: ours never shadow the stdlib.
+    code = f"import sys; sys.path.append({_PKG_PARENT!r}); from mapache.app import main; main()"
+    cmd = [sys.executable, "-I", "-c", code, *extra]
     for runner in ("sudo", "pkexec"):
         exe = shutil.which(runner)
         if not exe:

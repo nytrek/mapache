@@ -38,7 +38,8 @@ def detect(ctx) -> list:
         level = "opt"
         note = t("dl.note_dir" if is_dir else "dl.note_file", ago=ago(mtime(p)))
         stem = p.name[: -len(ext)] if ext else p.name
-        if ext in ARCHIVES and (dl / stem).is_dir():
+        # Same name is not enough (an empty or half-extracted folder): it must hold at least as much.
+        if ext in ARCHIVES and (dl / stem).is_dir() and ctx.size(dl / stem) >= size:
             level, note = "rec", note + " · " + t("dl.extracted")
         elif ext in INSTALLERS:
             note += " · " + t("dl.installer")

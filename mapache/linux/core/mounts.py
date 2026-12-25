@@ -17,7 +17,7 @@ def mounts() -> list:
     try:
         with open("/proc/self/mounts", encoding="utf-8", errors="replace") as f:
             for line in f:
-                parts = line.split()
+                parts = line.rstrip("\n").split(" ")
                 if len(parts) >= 4:
                     out.append((_unescape(parts[0]), _unescape(parts[1]), parts[2], parts[3]))
     except OSError:

@@ -1,6 +1,7 @@
 """Session context: privileges, dry-run mode and the shared scan."""
 import os
 
+from . import privs
 from .fs import ikey, is_under, path_size
 from .paths import SCAN_ROOT
 from .scan import scan_drive
@@ -21,7 +22,8 @@ class Ctx:
         root = os.path.abspath(str(root))
         s = self.scan
         if s is None or (s.root != root if exact else not is_under(root, s.root)):
-            self.scan = scan_drive(root, self.admin)
+            with privs.root():  # read-only, and it sees protected folders
+                self.scan = scan_drive(root)
         return self.scan
 
     def invalidate(self):

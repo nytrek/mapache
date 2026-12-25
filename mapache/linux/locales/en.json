@@ -165,9 +165,6 @@
   "dup.program": "It's a binary: an identical copy may be intentional. Make sure nothing uses it before deleting",
   "sys.pacman_cache": "pacman package cache",
   "sys.pacman_cache_note": "The cache takes {total} in total. Keeps the last {keep} versions of each installed package (so you can roll back) and drops the cache of uninstalled packages (paccache). The size is what gets freed.",
-  "sys.orphans": "Orphaned packages",
-  "sys.orphans_note": "Dependencies no package needs anymore (pacman -Qtdq). Removed with pacman -Rns.",
-  "sys.no_orphans": "No orphaned packages.",
   "sys.journal": "systemd journal logs",
   "sys.journal_note": "Trims the systemd logs to {mb} MB (journalctl --vacuum-size). Keeps the most recent.",
   "sys.coredumps": "Crash dumps (coredumps)",
@@ -299,5 +296,11 @@
   "prog.done_failed": "Finished with {n} failed operation(s). See the messages above.",
   "prog.done_hint": "If they left settings in your home folder, they will show under «Leftovers» next time.",
   "prog.trash_hint": "The space is freed when you empty the trash.",
-  "prog.keep_dep": "If you use any of those dependencies yourself (nodejs, for example), cancel and keep it with: sudo pacman -D --asexplicit <name>"
+  "prog.keep_dep": "If you use any of those dependencies yourself (nodejs, for example), cancel and keep it with: sudo pacman -D --asexplicit <name>",
+  "fs.is_link": "skipped, it is a link to another folder: {path}",
+  "fs.has_mount": "skipped, another disk is mounted inside ({mount}): {path}",
+  "dup.changed": "skipped, it changed or vanished since the scan: {path}",
+  "disk.engine": "{name} engine",
+  "disk.build_scanner": "Faster with the Rust scanner: cargo build --release --manifest-path scanner/Cargo.toml",
+  "scan.rust_failed": "The Rust scanner failed ({err}); using the Python one."
 }

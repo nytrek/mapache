@@ -4,6 +4,7 @@ import os
 from ..core import inventory, mounts
 from ..core.fs import is_under
 from ..core.paths import CACHE, CONFIG, DATA, GB, HOME, MB, xdg_user_dir
+from ..core.scan import scanner_exe
 from ..i18n import t
 from ..ui import explorer, selector
 from ..ui.console import (
@@ -20,6 +21,7 @@ from ..ui.console import (
     bar,
     hs,
     is_yes,
+    safe,
     section,
     size_col,
     term_width,
@@ -28,7 +30,7 @@ from ..ui.console import (
 
 
 def _base(p) -> str:
-    return os.path.basename(str(p).rstrip("/")) or str(p)
+    return safe(os.path.basename(str(p).rstrip("/")) or str(p))
 
 
 def _pct(part, whole) -> str:
@@ -90,11 +92,13 @@ def report_disks(W):
 # --- Summary of this scan ---
 
 def report_header(sc, W):
-    section(t("disk.summary", root=sc.root), W)
+    section(t("disk.summary", root=safe(sc.root)), W)
     rate = sc.files_count / sc.elapsed if sc.elapsed else 0
     print(f"  {t('disk.analyzed'):<14} " + t("disk.analyzed_line", size=f"{B}{hs(sc.scanned)}{R}",
                                               files=f"{sc.files_count:,}", dirs=f"{sc.dirs_count:,}")
-          + f" {GRY}({sc.elapsed:.1f}s · {rate:,.0f} {t('disk.files_per_s')}){R}")
+          + f" {GRY}({sc.elapsed:.1f}s · {rate:,.0f} {t('disk.files_per_s')} · {t('disk.engine', name=sc.engine)}){R}")
+    if not scanner_exe():
+        print(f"  {GRY}{t('disk.build_scanner')}{R}")
     d = mounts.disk_of(sc.root)
     if not d:
         return
@@ -247,7 +251,7 @@ def report_tree(sc, W):
             nw = max(10, name_w - len(prefix) - 3)
             print(f"  {GRY}{prefix}└─ {trunc(t('disk.others'), nw):<{nw}}{R} {size_col(rest, 10)}")
 
-    print(f"  {B}{sc.root}{R}")
+    print(f"  {B}{safe(sc.root)}{R}")
     walk(sc.root, "", 0)
 
 
@@ -299,7 +303,7 @@ def report_types(sc, W):
               f"{bar(size / scanned, 24, col)}")
     top_ext = sorted(merged.items(), key=lambda kv: kv[1], reverse=True)[:10]
     print(f"\n  {GRY}{t('disk.top_ext')}{R} " + "  ".join(
-        f"{B}.{x or t('disk.no_ext')}{R} {GRY}{hs(v)}{R}" for x, v in top_ext))
+        f"{B}.{trunc(x, 20) or t('disk.no_ext')}{R} {GRY}{hs(v)}{R}" for x, v in top_ext))
 
 
 def report_files(sc, W, top):
@@ -309,7 +313,7 @@ def report_files(sc, W, top):
     section(t("disk.top_files", n=len(biggest)), W)
     path_w = max(30, W - 16)
     for size, path in biggest:
-        folder, name = os.path.split(path)
+        folder, name = os.path.split(safe(path))
         room = path_w - len(name) - 1
         folder = folder if folder.endswith(os.sep) else folder + os.sep
         shown = (trunc(folder, room) if room > 8 else "") + f"{B}{name}{R}"
@@ -389,7 +393,7 @@ def report_denied(sc, admin, W):
         return
     section(t("disk.denied", n=f"{len(sc.denied):,}"), W)
     for p in sorted(sc.denied, key=len)[:5]:
-        print(f"  {GRY}{p}{R}")
+        print(f"  {GRY}{safe(p)}{R}")
     if not admin:
         print(f"  {YEL}{t('disk.run_as_admin')}{R}")
 

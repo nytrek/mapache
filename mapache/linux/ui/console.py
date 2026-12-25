@@ -51,6 +51,18 @@ def strip_ansi(s: str) -> str:
     return _ANSI.sub("", s)
 
 
+# Control characters, text-direction overrides and undecodable bytes.
+_UNSAFE = re.compile("[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
+
+
+def safe(s) -> str:
+    """Text to show on screen when it comes from a file name or another program.
+
+    A name can carry terminal codes (rewrite the screen, set the clipboard) or fake its order.
+    """
+    return _UNSAFE.sub("\ufffd", str(s))
+
+
 def hs(n) -> str:
     if n is None or n < 0:
         return "?"
@@ -84,6 +96,7 @@ def bar(frac: float, width: int = 20, col: str | None = None) -> str:
 
 
 def trunc(s: str, w: int) -> str:
+    s = safe(s)
     if len(s) <= w:
         return s
     if w < 4:

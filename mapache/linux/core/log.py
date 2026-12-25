@@ -1,9 +1,10 @@
 """Action log: printed to the screen and written to ~/.local/state/mapache/logs."""
+import os
 import time
 from pathlib import Path
 
-from ..ui.console import R
-from .paths import LOG_DIR, give_to_user
+from ..ui.console import R, safe
+from .paths import LOG_DIR
 
 
 def new_log_path(prefix: str) -> Path:
@@ -21,8 +22,9 @@ class Log:
         self.f = None
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            self.f = open(path, "a", encoding="utf-8")
-            give_to_user(path)
+            # Private: the log lists the user's files.
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+            self.f = os.fdopen(fd, "a", encoding="utf-8", errors="replace")
             self.f.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')}{'  (SIMULATION)' if dry else ''} =====\n")
         except OSError:
             self.f = None
@@ -37,11 +39,12 @@ class Log:
             self.f = None
 
     def __call__(self, msg: str, col: str = ""):
+        msg = safe(msg)  # file names must not forge log lines or send terminal codes
         print(f"      {col}{msg}{R}")
         self._write(f"{time.strftime('%H:%M:%S')}  {msg}\n")
 
     def mark(self, title: str):
-        self._write(f"--- {title}\n")
+        self._write(f"--- {safe(title)}\n")
 
     def close(self):
         if self.f is not None:

@@ -1,14 +1,14 @@
 """pacman and Flatpak packages: what can be removed, what must not, and what a removal takes along."""
 import os
-import pwd
 import re
 import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
 
+from . import privs
 from .inventory import _run, parse_size
-from .paths import ELEVATED, HOME, IS_ROOT, REAL_UID
+from .paths import HOME, IS_ROOT
 
 PACMAN_LOG = "/var/log/pacman.log"
 
@@ -117,7 +117,7 @@ def removal_plan(names: list) -> tuple:
     try:
         # -n and --print cannot go together; -Rs takes exactly the same packages.
         r = subprocess.run(["pacman", "-Rs", "--print", "--print-format", "%n %s", "--", *names],
-                           capture_output=True, text=True, timeout=60, env={**os.environ, "LC_ALL": "C"})
+                           capture_output=True, text=True, timeout=60, **privs.child_c())
     except (OSError, subprocess.SubprocessError) as e:
         return [], str(e)
     if r.returncode != 0:
@@ -153,19 +153,14 @@ def removed_packages() -> dict:
 
 # --- Flatpak ---
 
-def _as_user() -> list:
-    """Prefix that runs a command as the real user when Mapache was opened with sudo."""
-    return ["sudo", "-u", pwd.getpwuid(REAL_UID).pw_name, "-H", "--"] if ELEVATED else []
-
-
 def flatpak_apps() -> list | None:
     """[{id, name, version, size, scope}], or None when Flatpak cannot be asked."""
     if not shutil.which("flatpak"):
         return []
     try:
-        r = subprocess.run([*_as_user(), "flatpak", "list", "--app",
+        r = subprocess.run(["flatpak", "list", "--app",
                             "--columns=application,name,version,size,installation"],
-                           capture_output=True, text=True, timeout=60, env={**os.environ, "LC_ALL": "C"})
+                           capture_output=True, text=True, timeout=60, **privs.child_c())
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode != 0:
@@ -181,7 +176,7 @@ def flatpak_apps() -> list | None:
 def flatpak_remove_cmd(app: dict) -> list:
     where = "--user" if app["scope"] == "user" else \
         "--system" if app["scope"] == "system" else f"--installation={app['scope']}"
-    return [*(_as_user() if where == "--user" else []), "flatpak", "uninstall", "-y", where, app["id"]]
+    return ["flatpak", "uninstall", "-y", where, app["id"]]
 
 
 # --- Leftovers of removed programs ---

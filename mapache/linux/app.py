@@ -3,7 +3,7 @@ import argparse
 import os
 
 from . import APP_NAME, __version__, config, i18n
-from .core import distro
+from .core import distro, privs
 from .core.ctx import Ctx
 from .core.elevate import is_admin, relaunch_admin
 from .i18n import t
@@ -106,6 +106,8 @@ def main(argv=None):
     ap.add_argument("--no-banner", dest="banner", action="store_false", help="do not print the splash banner")
     ap.add_argument("--elevated", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
+    admin = is_admin()
+    privs.drop()  # with sudo: work as the user, root only where it is needed
     if (args.all or args.path) and args.command not in TARGETED:
         ap.error("--all / --path only apply to: " + ", ".join(sorted(TARGETED)))
 
@@ -113,7 +115,6 @@ def main(argv=None):
 
     if args.banner:
         console.banner()
-    admin = is_admin()
     if not admin and not args.elevated and _needs_admin_prompt(args):
         _elevate(args)
 

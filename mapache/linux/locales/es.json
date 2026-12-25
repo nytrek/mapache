@@ -165,9 +165,6 @@
   "dup.program": "Es un binario: una copia idéntica puede ser intencional. Comprueba que no lo use nada antes de borrarlo",
   "sys.pacman_cache": "Caché de paquetes de pacman",
   "sys.pacman_cache_note": "La caché ocupa {total} en total. Se conservan las {keep} últimas versiones de cada paquete instalado (para poder volver atrás) y se borra la de los paquetes desinstalados (paccache). El tamaño es lo que se libera.",
-  "sys.orphans": "Paquetes huérfanos",
-  "sys.orphans_note": "Dependencias que ya no necesita ningún paquete (pacman -Qtdq). Se quitan con pacman -Rns.",
-  "sys.no_orphans": "No hay paquetes huérfanos.",
   "sys.journal": "Logs del journal de systemd",
   "sys.journal_note": "Recorta los logs de systemd a {mb} MB (journalctl --vacuum-size). Conserva lo más reciente.",
   "sys.coredumps": "Volcados de fallos (coredumps)",
@@ -299,5 +296,11 @@
   "prog.done_failed": "Terminado con {n} operación(es) fallida(s). Mira los mensajes de arriba.",
   "prog.done_hint": "Si dejaron configuración en tu carpeta personal, aparecerá en «Restos» la próxima vez que entres.",
   "prog.trash_hint": "El espacio se libera al vaciar la papelera.",
-  "prog.keep_dep": "Si usas tú alguna de esas dependencias (por ejemplo nodejs), cancela y consérvala con: sudo pacman -D --asexplicit <nombre>"
+  "prog.keep_dep": "Si usas tú alguna de esas dependencias (por ejemplo nodejs), cancela y consérvala con: sudo pacman -D --asexplicit <nombre>",
+  "fs.is_link": "omitido, es un enlace a otra carpeta: {path}",
+  "fs.has_mount": "omitido, tiene otro disco montado dentro ({mount}): {path}",
+  "dup.changed": "omitido, cambió o desapareció desde el análisis: {path}",
+  "disk.engine": "motor {name}",
+  "disk.build_scanner": "Más rápido con el escáner en Rust: cargo build --release --manifest-path scanner/Cargo.toml",
+  "scan.rust_failed": "El escáner en Rust falló ({err}); sigo con el de Python."
 }

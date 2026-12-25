@@ -1,7 +1,8 @@
 """Programs and packages: uninstall apps, drop orphans and tidy up what removed programs left."""
 import subprocess
+from contextlib import nullcontext
 
-from ..core import distro, packages
+from ..core import distro, packages, privs
 from ..core.fs import path_size
 from ..core.log import Log, new_log_path
 from ..core.model import Item
@@ -9,7 +10,7 @@ from ..core.paths import CONFIG, DATA, HOME, STATE
 from ..core.trash import move_to_trash
 from ..i18n import t
 from ..ui import selector
-from ..ui.console import CYN, GRN, GRY, RED, YEL, B, R, ago, hs, section, size_col, term_width
+from ..ui.console import CYN, GRN, GRY, RED, YEL, B, R, ago, hs, safe, section, size_col, term_width
 
 CONFIRM_WORDS = {"QUITAR", "REMOVE"}
 
@@ -46,7 +47,7 @@ def collect() -> list:
     return items
 
 
-def _run_live(cmd: list, log) -> bool:
+def _run_live(cmd: list, log, as_root: bool = False) -> bool:
     """Run a package manager on the user's terminal: password prompts and progress stay visible.
 
     No timeout on purpose: killing pacman halfway would leave the package database locked.
@@ -57,7 +58,8 @@ def _run_live(cmd: list, log) -> bool:
         return True
     log("$ " + shown, GRY)
     try:
-        rc = subprocess.run(cmd).returncode
+        with privs.root() if as_root else nullcontext():
+            rc = subprocess.run(cmd, **privs.child()).returncode
     except OSError as e:
         log(t("proc.failed", err=str(e)), YEL)
         return False
@@ -85,7 +87,7 @@ def _show_plan(names: list, W: int):
     if err:
         print(f"\n  {YEL}{t('prog.plan_error')}{R}")
         for line in err.splitlines()[:10]:
-            print(f"    {GRY}{line}{R}")
+            print(f"    {GRY}{safe(line)}{R}")
         return None
     blocked = [n for n, _ in plan if packages.is_protected(n)]
     if blocked:
@@ -146,9 +148,10 @@ def run(ctx):
     section(t("prog.removing"), W)
     try:
         if names:
-            results.append(_run_live(packages.removal_cmd(names), log))
+            results.append(_run_live(packages.removal_cmd(names), log, as_root=True))
         for it in flatpaks:
-            results.append(_run_live(packages.flatpak_remove_cmd(it.key[1]), log))
+            results.append(_run_live(packages.flatpak_remove_cmd(it.key[1]), log,
+                                     as_root=it.key[1]["scope"] != "user"))
         for it in lefts:
             results.append(_trash(it.key[1], log))
     finally:

@@ -47,7 +47,11 @@ def read_key() -> str:
         old = termios.tcgetattr(fd)
         try:
             tty.setraw(fd)
-            k = os.read(fd, 1).decode(errors="ignore")
+            raw = os.read(fd, 1)
+            if not raw:  # the terminal is gone: without this the caller would loop forever
+                raise EOFError
+            more = 3 if raw[0] >= 0xF0 else 2 if raw[0] >= 0xE0 else 1 if raw[0] >= 0xC0 else 0
+            k = (raw + (os.read(fd, more) if more else b"")).decode(errors="ignore")  # ñ, á...
             if k == "\x1b":
                 seq = ""
                 while len(seq) < 4 and select.select([fd], [], [], 0.03)[0]:

@@ -5,6 +5,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
+from ..core import privs
 from ..core.paths import IS_ROOT
 from ..i18n import t
 from .console import BLU, CYN, GRY, MAG, REV, YEL, B, R, ago, bar, size_col, size_txt, trunc
@@ -127,7 +128,8 @@ def explore(sc, start: str | None = None):
     with AltScreen():
         while True:
             if path not in cache:
-                cache[path] = _listing(sc, path, denied)
+                with privs.root():
+                    cache[path] = _listing(sc, path, denied)
             items, unreadable = cache[path]
             if sort_name:
                 items = sorted(items, key=lambda e: (not e.is_dir, e.name.casefold()))

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from . import privs
 from .paths import CONFIG, DATA, HOME
 
 _UNITS = {"b": 1, "byte": 1, "bytes": 1,
@@ -30,8 +31,8 @@ def _run(cmd: list, timeout: int = 60) -> str:
     if not exe:
         return ""
     try:
-        r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=timeout,
-                           env={**os.environ, "LC_ALL": "C"})
+        r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, errors="replace",
+                           timeout=timeout, **privs.child_c())
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout if r.returncode == 0 else ""
@@ -132,7 +133,10 @@ def virtualbox_vm_dirs() -> list:
         found = [os.path.dirname(html.unescape(m)) for m in re.findall(r'<MachineEntry\b[^>]*\bsrc="([^"]+)"', text)]
         found += [html.unescape(m) for m in re.findall(r'\bdefaultMachineFolder="([^"]+)"', text)]
         for d in found:
-            if d and os.path.isabs(d) and d not in out:
+            if not d:
+                continue
+            d = os.path.normpath(os.path.join(cfg.parent, d))  # VirtualBox allows relative paths
+            if d not in out:
                 out.append(d)
     return out
 
@@ -149,7 +153,8 @@ def snapshots() -> list:
         if not os.path.isdir(p):
             continue
         try:
-            n = sum(1 for e in os.scandir(p) if e.is_dir(follow_symlinks=False))
+            with privs.root():
+                n = sum(1 for e in os.scandir(p) if e.is_dir(follow_symlinks=False))
         except OSError:
             n = None
         out.append((p, n))

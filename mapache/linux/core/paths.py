@@ -37,7 +37,13 @@ ELEVATED = IS_ROOT and REAL_UID != 0  # root, acting for a normal user
 def _xdg(var: str, default: str) -> Path:
     # Under sudo the XDG variables are gone or belong to root: use the user's defaults.
     v = None if ELEVATED else ENV(var)
-    return Path(v) if v else HOME / default
+    # The spec says to ignore relative paths. The home itself (or a parent) is ignored too: as
+    # "cache folder" it would make the cleaner offer every folder of the user.
+    if v and os.path.isabs(v):
+        p = Path(os.path.normpath(v))
+        if p != HOME and p not in HOME.parents:
+            return p
+    return HOME / default
 
 
 CACHE = _xdg("XDG_CACHE_HOME", ".cache")
@@ -59,26 +65,12 @@ KB, MB, GB = 1024, 1024 ** 2, 1024 ** 3
 DAY = 86400
 
 # Virtual-machine disk images: the duplicate and large-file heuristics skip these.
-VM_EXT = {".vdi", ".vmdk", ".vhd", ".vhdx", ".qcow2", ".raw"}
+VM_EXT = {".vdi", ".vmdk", ".vhd", ".vhdx", ".qcow2", ".raw", ".img"}
 
 # Never walked: kernel pseudo-filesystems (also skipped by mount type, see mounts.py).
 SKIP_ROOTS = {"/proc", "/sys", "/dev", "/run", "/lost+found"}
 # Folder names never walked: btrfs snapshots repeat the whole disk once per snapshot.
 SKIP_NAMES = {".snapshots", "timeshift-btrfs"}
-
-
-def give_to_user(path):
-    """When running as root for a normal user, hand what we created in their home back to them."""
-    if not ELEVATED:
-        return
-    p = Path(path)
-    for q in (p, *p.parents):
-        if q == HOME or HOME not in q.parents:
-            break
-        try:
-            os.chown(q, REAL_UID, REAL_GID)
-        except OSError:
-            pass
 
 
 def _user_dirs() -> dict:

@@ -1,15 +1,23 @@
-"""Single multithreaded directory scan, shared by every module."""
+"""Single multithreaded directory scan, shared by every module.
+
+RustScan runs the compiled scanner in scanner/; DriveScan is the same walk in Python, used when
+the scanner was not built. Both follow the same rules (tests/test_scan.py compares them).
+"""
 import heapq
+import json
 import os
 import queue
 import stat
+import subprocess
 import sys
 import threading
 import time
 from collections import defaultdict
+from typing import IO, cast
 
 from ..i18n import t
-from ..ui.console import COLOR, CYN, GRY, B, R, hs
+from ..ui.console import COLOR, CYN, GRY, B, R, hs, safe
+from . import privs
 from .fs import ikey
 from .model import BigFile
 from .mounts import skip_mountpoints
@@ -24,7 +32,7 @@ class DriveScan:
     several hard links counts once. Snapshot folders and virtual filesystems are skipped.
     """
 
-    engine = "walk"
+    engine = "Python"
 
     def __init__(self, root, threads: int | None = None, big_min: int = 200 * MB, topn: int = 60):
         self.root = os.path.abspath(str(root))
@@ -96,7 +104,7 @@ class DriveScan:
                         name = e.name
                         dot = name.rfind(".")
                         ext[name[dot + 1:].lower() if dot > 0 else ""] += size
-            except OSError:
+            except Exception:  # a dead worker would leave run() waiting forever
                 with self.lock:
                     self.denied.append(d)
             own[d] = total
@@ -104,29 +112,36 @@ class DriveScan:
             self.files[i] += nfiles
             q.task_done()
 
+    _frame = 0
+
+    def _show(self, files: int, size: int, secs: float):
+        spin = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+        k, self._frame = self._frame, self._frame + 1
+        if COLOR or k % 25 == 0:
+            sys.stdout.write(
+                f"\r  {CYN}{spin[k % len(spin)]}{R} {t('scan.scanning')} {B}{safe(self.root)}{R}  "
+                f"{files:>12,} {t('scan.files')}  {hs(size):>10}  {GRY}{secs:5.1f}s{R}   ")
+            sys.stdout.flush()
+
+    def _clear(self):
+        sys.stdout.write("\r" + " " * 110 + "\r")
+
     def run(self, progress: bool = True):
         self.q.put(self.root)
         ts = [threading.Thread(target=self._worker, args=(i,), daemon=True) for i in range(self.n)]
         for th in ts:
             th.start()
         t0 = time.perf_counter()
-        spin = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-        k = 0
         while self.q.unfinished_tasks:
-            if progress and (COLOR or k % 25 == 0):
-                sys.stdout.write(
-                    f"\r  {CYN}{spin[k % len(spin)]}{R} {t('scan.scanning')} {B}{self.root}{R}  "
-                    f"{sum(self.files):>12,} {t('scan.files')}  {hs(sum(self.bytes)):>10}  "
-                    f"{GRY}{time.perf_counter() - t0:5.1f}s{R}   ")
-                sys.stdout.flush()
-            k += 1
+            if progress:
+                self._show(sum(self.files), sum(self.bytes), time.perf_counter() - t0)
             time.sleep(0.08)
         for _ in ts:
             self.q.put(None)
         for th in ts:
             th.join()
         if progress:
-            sys.stdout.write("\r" + " " * 110 + "\r")
+            self._clear()
         self.elapsed = time.perf_counter() - t0
         self._aggregate()
         return self
@@ -183,5 +198,89 @@ class DriveScan:
         return out
 
 
-def scan_drive(root, admin: bool = False, progress: bool = True) -> DriveScan:
+# --- Rust scanner ---
+
+_PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Only next to this code: never from PATH or the current folder, since it may run as root.
+SCANNER_PATHS = (
+    os.path.join(_PKG_DIR, "bin", "mapache-scan"),
+    os.path.join(os.path.dirname(_PKG_DIR), "scanner", "target", "release", "mapache-scan"),
+)
+
+
+def scanner_exe():
+    return next((p for p in SCANNER_PATHS if os.access(p, os.X_OK) and os.path.isfile(p)), None)
+
+
+class ScannerError(Exception):
+    pass
+
+
+class RustScan(DriveScan):
+    """Same result as DriveScan, walked by the compiled scanner."""
+
+    engine = "Rust"
+
+    def run(self, progress: bool = True):
+        exe = scanner_exe()
+        if not exe:
+            raise ScannerError("not built")
+        cmd: list[str] = [exe, "--big-min", str(self.big_min), "--top", str(self.topn)]
+        for p in sorted(self.skip_paths):
+            cmd += ["--skip", p]
+        for n in sorted(SKIP_NAMES):
+            cmd += ["--skip-name", n]
+        t0 = time.perf_counter()
+        result = b""
+        try:
+            with subprocess.Popen([*cmd, "--", self.root], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  stdin=subprocess.DEVNULL, **privs.child()) as p:
+                pipe = cast(IO[bytes], p.stdout)
+                try:
+                    for line in pipe:
+                        if line.startswith(b"P "):
+                            if progress:
+                                _, files, size = line.split()
+                                self._show(int(files), int(size), time.perf_counter() - t0)
+                        else:
+                            result = line
+                except BaseException:
+                    p.kill()
+                    raise
+            if p.returncode != 0:
+                raise ScannerError(f"exit {p.returncode}")
+            self._load(json.loads(result))
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+            raise ScannerError(str(e)) from e
+        finally:
+            if progress:
+                self._clear()
+        self.elapsed = time.perf_counter() - t0
+        return self
+
+    def _load(self, data: dict):
+        paths = []
+        for parent, own, denied, name in data["dirs"]:  # parents come before their children
+            up = paths[parent] if parent >= 0 else None
+            path = self.root if up is None else os.path.join(up, name)
+            paths.append(path)
+            self.own[path], self.parent[path] = own, up
+            if denied:
+                self.denied.append(path)
+        self.skipped = [os.path.join(paths[d], name) for d, name in data["skipped"]]
+        self.big = [BigFile(os.path.join(paths[d], name), size, ms + mn / 1e9, cs + cn / 1e9)
+                    for d, size, ms, mn, cs, cn, name in data["big"]]
+        self.heaps = [[(size, os.path.join(paths[d], name)) for d, size, name in data["top"]]]
+        self.exts = [defaultdict(int, {ext: size for size, ext in data["exts"]})]
+        self.files, self.bytes = [data["files"]], [data["bytes"]]
+        self._aggregate()
+
+
+def scan_drive(root, progress: bool = True) -> DriveScan:
+    """Scan with the Rust scanner, or in Python when it is missing or fails."""
+    if scanner_exe():
+        try:
+            return RustScan(root).run(progress)
+        except ScannerError as e:
+            print(f"  {GRY}{t('scan.rust_failed', err=safe(e))}{R}")
     return DriveScan(root).run(progress)

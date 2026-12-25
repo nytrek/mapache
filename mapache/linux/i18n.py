@@ -20,7 +20,7 @@ def _load(lang: str) -> dict:
 
 def set_lang(lang: str):
     global _cur
-    _cur = lang if lang in LANGS else "en"
+    _cur = lang if isinstance(lang, str) and lang in LANGS else "en"
 
 
 def get_lang() -> str:

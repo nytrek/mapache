@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ..i18n import t
 from ..ui.console import GRN, GRY, YEL
+from .mounts import mounts
 from .paths import HOME
 
 # --- Paths ---
@@ -98,39 +99,58 @@ def exists(p) -> bool:
     return bool(p) and os.path.lexists(str(p))
 
 
-def user_dirs() -> list:
-    return [HOME]
-
-
 # --- Deletion ---
 
-def _onerr(func, path, *_):
-    try:
-        os.chmod(path, stat.S_IWRITE)
-        func(path)
-    except OSError:
-        pass
+def _unlock(top: str):
+    """Give the owner full access to every folder of a tree (Go's module cache is read-only)."""
+    stack = [top]
+    while stack:
+        d = stack.pop()
+        try:
+            mode = os.lstat(d).st_mode
+            if not stat.S_ISDIR(mode):
+                continue
+            if mode & 0o700 != 0o700:
+                os.chmod(d, stat.S_IMODE(mode) | 0o700)
+            with os.scandir(d) as it:
+                stack += [e.path for e in it if e.is_dir(follow_symlinks=False)]
+        except OSError:
+            pass
 
 
 def _rm(p) -> bool:
     s = str(p)
-    try:
-        if os.path.isdir(s) and not os.path.islink(s):
-            shutil.rmtree(s, onexc=_onerr)
-        elif os.path.lexists(s):
-            try:
-                os.remove(s)
-            except PermissionError:
-                os.chmod(s, stat.S_IWRITE)
-                os.remove(s)
-    except OSError:
-        pass
+    if os.path.isdir(s) and not os.path.islink(s):
+        shutil.rmtree(s, ignore_errors=True)
+        if os.path.lexists(s):
+            _unlock(s)
+            shutil.rmtree(s, ignore_errors=True)
+    else:
+        try:
+            os.remove(s)
+        except OSError:
+            pass
     return not os.path.lexists(s)
+
+
+def _mounted_inside(p) -> str:
+    """A mountpoint at or below `p`, or ''. Deleting there would erase another disk or a remote."""
+    real = os.path.realpath(str(p))
+    return next((m for _, m, _, _ in mounts() if is_under(m, real)), "")
+
+
+def _refuse_mount(p, log) -> bool:
+    m = _mounted_inside(p)
+    if m:
+        log(t("fs.has_mount", path=disp(p), mount=m), YEL)
+    return bool(m)
 
 
 def rm(p, log) -> bool:
     if not exists(p):
         return True
+    if not os.path.islink(str(p)) and _refuse_mount(p, log):
+        return False
     if log.dry:
         log(t("fs.sim_delete", path=disp(p)), GRY)
         return True
@@ -141,8 +161,13 @@ def rm(p, log) -> bool:
 
 def clear_contents(p, log, keep=()) -> bool:
     s = str(p)
+    if os.path.islink(s):  # its contents live somewhere else, maybe among the user's documents
+        log(t("fs.is_link", path=disp(p)), YEL)
+        return False
     if not os.path.isdir(s):
         return rm(p, log) if os.path.lexists(s) else True
+    if _refuse_mount(p, log):
+        return False
     try:
         entries = [e for e in os.scandir(s) if e.name not in keep]
     except OSError as e:
@@ -178,9 +203,8 @@ def remove_empty_parent(p, log):
     if parent.name.lower() in PROTECTED_NAMES or str(parent) == str(HOME) or log.dry:
         return
     try:
-        if not any(os.scandir(str(parent))):
-            os.rmdir(str(parent))
-            log(t("fs.empty_dir_removed", path=str(parent)), GRN)
+        os.rmdir(parent)  # only works when it is empty
+        log(t("fs.empty_dir_removed", path=str(parent)), GRN)
     except OSError:
         pass
 

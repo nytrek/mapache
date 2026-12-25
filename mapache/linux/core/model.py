@@ -1,6 +1,8 @@
 """Shared data types."""
 from dataclasses import dataclass
 
+from ..ui.console import safe
+
 
 @dataclass
 class Item:
@@ -16,6 +18,10 @@ class Item:
     selected: bool = False
     tag: str = ""  # optional label that replaces the recommended/optional column
     key: object = None  # optional source object
+
+    def __post_init__(self):
+        # Display texts carry file names, which anyone who wrote the file can choose.
+        self.title, self.note, self.tag = safe(self.title), safe(self.note), safe(self.tag)
 
 
 @dataclass

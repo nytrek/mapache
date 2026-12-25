@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from .paths import TRASH, give_to_user
+from .paths import TRASH
 
 
 def move_to_trash(p) -> Path:
@@ -16,7 +16,6 @@ def move_to_trash(p) -> Path:
     files, infos = TRASH / "files", TRASH / "info"
     for d in (files, infos):
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
-        give_to_user(d)
     n = 1
     while True:
         name = src.name if n == 1 else f"{src.name}.{n}"
@@ -30,8 +29,9 @@ def move_to_trash(p) -> Path:
             continue
         break
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(f"[Trash Info]\nPath={quote(str(src))}\nDeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
-    give_to_user(info)
+        # fsencode: a name that is not valid UTF-8 must survive too
+        f.write(f"[Trash Info]\nPath={quote(os.fsencode(src))}\n"
+                f"DeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
     try:
         os.rename(src, files / name)
     except OSError:

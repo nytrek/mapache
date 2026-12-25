@@ -1,9 +1,13 @@
-"""System-level cleanup for Arch/pacman systems: cache, orphans, journal, coredumps."""
+"""System-level cleanup for Arch/pacman systems: cache, journal, coredumps, Flatpak runtimes.
+
+Orphaned packages are handled by the programs module, which shows what goes along with them.
+"""
 import os
 import re
 import subprocess
 from functools import partial
 
+from ...core import privs
 from ...core.fs import clear_contents, dir_size
 from ...core.inventory import parse_size
 from ...core.model import Item
@@ -27,7 +31,7 @@ def paccache_savings(keep: int) -> int:
     for args in ([f"-dk{keep}"], ["-duk0"]):
         try:
             r = subprocess.run(["paccache", *args], capture_output=True, text=True, timeout=120,
-                               env={**os.environ, "LC_ALL": "C"})
+                               **privs.child_c())
         except (OSError, subprocess.SubprocessError):
             continue
         out = (r.stdout or "") + (r.stderr or "")
@@ -45,28 +49,20 @@ def _paccache_clean(keep: int, log):
     run_cmd(["paccache", "-ruk0"], log)        # drop every cached version of uninstalled pkgs
 
 
-def _remove_orphans(log):
-    try:
-        r = subprocess.run(["pacman", "-Qtdq"], capture_output=True, text=True)
-    except OSError as e:
-        log(t("proc.failed", err=str(e)))
-        return
-    orphans = [x for x in (r.stdout or "").split() if x]
-    if not orphans:
-        log(t("sys.no_orphans"))
-        return
-    run_cmd(["pacman", "-Rns", "--noconfirm", *orphans], log)
-
-
 def _journal_vacuum(size_mb: int, log):
     run_cmd(["journalctl", f"--vacuum-size={size_mb}M"], log)
 
 
 def _flatpak_unused(log):
-    run_cmd(["flatpak", "uninstall", "--unused", "-y"], log)
+    run_cmd(["flatpak", "uninstall", "--unused", "-y"], log, timeout=None)
 
 
 def detect(ctx) -> list:
+    with privs.root():  # reading sizes of protected folders
+        return _detect()
+
+
+def _detect() -> list:
     items = []
     if which("paccache") and os.path.isdir(PACMAN_CACHE):
         size = paccache_savings(KEEP_VERSIONS)
@@ -74,9 +70,6 @@ def detect(ctx) -> list:
             items.append(Item(G, t("sys.pacman_cache"), size, "rec",
                               t("sys.pacman_cache_note", total=hs(dir_size(PACMAN_CACHE)), keep=KEEP_VERSIONS),
                               partial(_paccache_clean, KEEP_VERSIONS), admin=True, order=50))
-    if which("pacman"):
-        items.append(Item(G, t("sys.orphans"), -1, "opt", t("sys.orphans_note"),
-                          _remove_orphans, admin=True, order=60))
     if which("journalctl"):
         jsize = dir_size(JOURNAL_DIR) if os.path.isdir(JOURNAL_DIR) else 0
         if jsize == 0:  # not readable without root: size unknown
