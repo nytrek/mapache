@@ -12,10 +12,7 @@ def new_log_path(prefix: str) -> Path:
 
 
 class Log:
-    """Prints every action and, when possible, also writes it to a file.
-
-    A log file that cannot be created (permissions, full disk) never stops the work.
-    """
+    """Prints every action and writes it to a file when it can."""
 
     def __init__(self, path: Path, dry: bool, echo: bool = True):
         self.dry, self.path, self.echo = dry, path, echo

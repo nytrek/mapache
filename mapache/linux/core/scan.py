@@ -1,8 +1,4 @@
-"""Single multithreaded directory scan, shared by every module.
-
-RustScan runs the compiled scanner in scanner/; DriveScan is the same walk in Python, used when
-the scanner was not built. Both follow the same rules (tests/test_scan.py compares them).
-"""
+"""Disk scan shared by every module: the Rust scanner, or the same walk in Python without it."""
 import heapq
 import json
 import os
@@ -26,14 +22,10 @@ from .paths import MB, SKIP_NAMES, SKIP_ROOTS
 
 
 class DriveScan:
-    """Walks a folder tree once and keeps, per folder, the space its contents use on disk.
-
-    Sizes are allocated bytes (st_blocks, like `du`), not the apparent length: sparse
-    VM images and files that share blocks count for what they really take. A file with
-    several hard links counts once. Snapshot folders and virtual filesystems are skipped.
-    """
+    """Space on disk of every folder. Hard links count once; symlinks and snapshots do not count."""
 
     engine = "Python"
+    fallback = ""  # why the Rust scanner was not used
 
     def __init__(self, root, threads: int | None = None, big_min: int = 200 * MB, topn: int = 60):
         self.root = os.path.abspath(str(root))
@@ -51,7 +43,7 @@ class DriveScan:
         self.bytes = [0] * self.n
         self.heaps = [[] for _ in range(self.n)]
         self.exts = [defaultdict(int) for _ in range(self.n)]
-        self.total, self.children, self.index = {}, defaultdict(list), {}
+        self.total, self.children = {}, defaultdict(list)
         self.elapsed, self.scanned = 0.0, 0
 
     def _worker(self, i: int):
@@ -167,7 +159,6 @@ class DriveScan:
                 self.children[par].append(p)
         self.total = total
         self.scanned = total.get(self.root, 0)
-        self.index = {ikey(p): p for p in total}
 
     def forget(self, path: str, size: int):
         """Take a deleted file or folder out of the totals."""
@@ -176,7 +167,6 @@ class DriveScan:
             for p in [p for p in self.total if p == path or p.startswith(inside)]:
                 del self.total[p]
                 self.children.pop(p, None)
-                self.index.pop(ikey(p), None)
         up = os.path.dirname(path)
         if path in self.children.get(up, ()):
             self.children[up].remove(path)
@@ -196,13 +186,9 @@ class DriveScan:
     def dirs_count(self) -> int:
         return len(self.own)
 
-    def key(self, p):
-        return self.index.get(ikey(p))
-
     def size(self, p):
         """Size of a scanned folder, or None if it is not indexed."""
-        k = self.key(p)
-        return self.total.get(k) if k else None
+        return self.total.get(ikey(p))
 
     def top_files(self, n: int) -> list:
         return heapq.nlargest(n, [x for h in self.heaps for x in h])
@@ -217,9 +203,8 @@ class DriveScan:
     def dirs_named(self, name: str) -> list:
         """Folders with this name, excluding ones nested inside another match."""
         out = []
-        for k, p in self.index.items():
-            base = k.rsplit(os.sep, 1)[-1]
-            if base == name and (os.sep + name + os.sep) not in k:
+        for p in self.total:
+            if p.endswith(os.sep + name) and (os.sep + name + os.sep) not in p:
                 out.append(p)
         return out
 
@@ -250,7 +235,7 @@ class RustScan(DriveScan):
     def run(self, progress: bool = True):
         exe = scanner_exe()
         if not exe:
-            raise ScannerError("not built")
+            raise ScannerError(t("scan.not_built"))
         cmd: list[str] = [exe, "--big-min", str(self.big_min), "--top", str(self.topn)]
         for p in sorted(self.skip_paths):
             cmd += ["--skip", p]
@@ -286,11 +271,13 @@ class RustScan(DriveScan):
 
     def _load(self, data: dict):
         paths = []
-        for parent, own, denied, name in data["dirs"]:  # parents come before their children
+        for parent, own, total, denied, name in data["dirs"]:  # parents come before their children
             up = paths[parent] if parent >= 0 else None
             path = self.root if up is None else os.path.join(up, name)
             paths.append(path)
-            self.own[path], self.parent[path] = own, up
+            self.own[path], self.total[path] = own, total
+            if up is not None:
+                self.children[up].append(path)
             if denied:
                 self.denied.append(path)
         self.skipped = [os.path.join(paths[d], name) for d, name in data["skipped"]]
@@ -299,14 +286,14 @@ class RustScan(DriveScan):
         self.heaps = [[(size, os.path.join(paths[d], name)) for d, size, name in data["top"]]]
         self.exts = [defaultdict(int, {ext: size for size, ext in data["exts"]})]
         self.files, self.bytes = [data["files"]], [data["bytes"]]
-        self._aggregate()
+        self.scanned = self.total[self.root]
 
 
 def scan_drive(root, progress: bool = True) -> DriveScan:
     """Scan with the Rust scanner, or in Python when it is missing or fails."""
-    if scanner_exe():
-        try:
-            return RustScan(root).run(progress)
-        except ScannerError as e:
-            print(f"  {GRY}{t('scan.rust_failed', err=safe(e))}{R}")
-    return DriveScan(root).run(progress)
+    try:
+        return RustScan(root).run(progress)
+    except ScannerError as e:
+        sc = DriveScan(root).run(progress)
+        sc.fallback = str(e)
+        return sc

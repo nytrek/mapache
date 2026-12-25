@@ -7,7 +7,6 @@ import textwrap
 from ..core import inventory, mounts
 from ..core.fs import is_under
 from ..core.paths import CACHE, CONFIG, DATA, GB, HOME, MB, xdg_user_dir
-from ..core.scan import scanner_exe
 from ..i18n import t
 from ..ui import explorer, screen, selector
 from ..ui.console import (
@@ -120,8 +119,8 @@ def report_header(sc, W):
     print("  " + t("disk.analyzed_line", size=f"{B}{hs(sc.scanned)}{R}", files=f"{sc.files_count:,}",
                    dirs=f"{sc.dirs_count:,}"))
     _say(f"{sc.elapsed:.1f}s · {rate:,.0f} {t('disk.files_per_s')} · {t('disk.engine', name=sc.engine)}", W)
-    if not scanner_exe():
-        print(f"  {GRY}{t('disk.build_scanner')}{R}")
+    if sc.fallback:
+        _say(t("scan.rust_failed", err=safe(sc.fallback)), W, YEL)
     d = mounts.disk_of(sc.root)
     if not d:
         return
@@ -325,7 +324,7 @@ def report_types(sc, W):
               f"{bar(size / scanned, 24, col)}")
     top_ext = sorted(merged.items(), key=lambda kv: kv[1], reverse=True)[:10]
     print()
-    _say(t("disk.top_ext") + "  " + "  ·  ".join(f".{x or t('disk.no_ext')} {hs(v)}".replace(" ", "\u00a0") for x, v in top_ext), W)
+    _say(t("disk.top_ext") + "  " + "  ·  ".join(f".{safe(x) or t('disk.no_ext')} {hs(v)}".replace(" ", "\u00a0") for x, v in top_ext), W)
 
 
 def report_files(sc, W, top):
@@ -392,7 +391,7 @@ def report_packages(W, top):
         nw = max(20, min(40, W - 40))
         biggest = max([s for s, _, _ in apps + runtimes] or [1]) or 1
         for s, name, app_id in apps[:top]:
-            print(f"  {pad(name, nw)} {size_col(s, 10)} {bar(s / biggest, 16, CYN)}  {GRY}{app_id}{R}")
+            print(f"  {pad(name, nw)} {size_col(s, 10)} {bar(s / biggest, 16, CYN)}  {GRY}{safe(app_id)}{R}")
         if runtimes:
             print(f"  {GRY}{t('disk.flatpak_runtimes', n=len(runtimes), size=hs(sum(s for s, _, _ in runtimes)))}{R}")
 

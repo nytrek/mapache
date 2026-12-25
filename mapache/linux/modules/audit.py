@@ -123,7 +123,7 @@ def ports(admin: bool, filtered: bool) -> list:
 
 
 def ssh_server(admin: bool) -> list:
-    if not (_active("sshd") or _active("sshd.socket")):
+    if not any(map(_active, ("sshd", "sshd.socket", "ssh", "ssh.socket"))):  # Debian calls it ssh
         return [F("ok", "ssh_off")]
     if not admin:
         return [F("unknown", "ssh_root")]
@@ -190,7 +190,7 @@ def secure_boot(admin: bool) -> list:
 
 def updates(admin: bool) -> list:
     out = []
-    if not os.path.isdir(f"/usr/lib/modules/{os.uname().release}"):
+    if os.path.isdir("/usr/lib/modules") and not os.path.isdir(f"/usr/lib/modules/{os.uname().release}"):
         out.append(F("warn", "reboot"))
     stamps = re.findall(r"^\[(\d{4}-\d\d-\d\d)[^\]]*\] \[PACMAN\] starting full system upgrade",
                         _read("/var/log/pacman.log") or "", re.M)
@@ -231,8 +231,7 @@ def kernel(admin: bool) -> list:
 
 def special_files(admin: bool) -> list:
     """Programs that run as root for anyone, and system files that anyone can change."""
-    # find is several times faster than walking /usr from Python. It exits with 1 when some folder is
-    # unreadable, which is normal without root.
+    # Exit code 1 only means that some folder was unreadable.
     code, text, _ = _run("find", "/usr", "/opt", "/etc", "-type", "f", "(", "-perm", "/6000", "-perm", "/111", "-printf",
                          "s%p\\0", "-o", "-perm", "-0002", "-printf", "w%p\\0", ")")
     if code == -1:

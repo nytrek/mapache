@@ -32,8 +32,7 @@ def _enter():
     global _saved
     fd = sys.stdin.fileno()
     _saved = termios.tcgetattr(fd)
-    # Keys arrive one by one and are not echoed, for the whole time the screen is up. Switching
-    # modes on every key would lose the ones typed in between.
+    # Unbuffered, unechoed keys while the screen is up.
     tty.setcbreak(fd, termios.TCSADRAIN)
     mode = termios.tcgetattr(fd)
     mode[6][termios.VSUSP] = b"\x00"  # Ctrl+Z would leave the shell inside this screen
@@ -236,10 +235,7 @@ def progress(title: str, lines: list, tick: int = 0):
 
 
 def view(title: str, lines: list, info: str = "", keys: str = "", extra=(), topic: str = "") -> str:
-    """Scroll through text. Lines starting with ▌ are sections, reachable with Tab.
-
-    Returns "quit" or the pressed key when it is one of `extra`.
-    """
+    """Scroll through text; lines starting with ▌ are sections. Returns "quit" or a key of `extra`."""
     marks = [i for i, line in enumerate(lines) if line.lstrip("\033[0123456789;m").startswith("▌")]
     off, note = 0, ""
     with AltScreen():

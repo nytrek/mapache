@@ -12,10 +12,7 @@ def which(name: str):
 
 
 def run_cmd(cmd: list, log, timeout: int | None = 600) -> int:
-    """Run a command, logging it. Honors dry-run (prints, does nothing).
-
-    timeout=None for package managers: killing one halfway can leave its database broken.
-    """
+    """Run a command and log it. timeout=None for package managers: never kill one halfway."""
     shown = " ".join(cmd)
     if log.dry:
         log(t("proc.sim_run", cmd=shown), GRY)

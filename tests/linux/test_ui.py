@@ -83,6 +83,14 @@ class Clean(Flow):
         self.assertEqual(self.run_with(["t", "enter", *"si", "enter", "s", "esc", "q"]), (True, True))
         self.assertEqual(self.run_with(["t", "enter", *"borrar", "enter", "q"]), (False, False))
 
+    def test_personal_files_are_never_preselected(self):
+        items = [Item(g, g, 10 ** 9, "rec", "", None, personal=p)
+                 for g, p in (("safe", False), ("safe", True), ("dl", False), ("dup", False))]
+        with mock.patch.object(cleaner, "DETECTORS", [("x", lambda ctx: items)]), \
+                mock.patch.object(Ctx, "ensure_scan"), mock.patch("builtins.print"):
+            cleaner.analyze(Ctx(True))
+        self.assertEqual([it.selected for it in items], [True, False, False, False])
+
     def test_simulation(self):
         self.assertEqual(self.run_with(["t", "enter", "q"], dry=True), (True, True))
         self.assertEqual(config.load(), {})

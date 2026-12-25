@@ -3,8 +3,7 @@ use crate::walk::Scan;
 use std::io::{self, Write};
 use std::os::unix::ffi::OsStrExt;
 
-/// JSON string for a file name. File names are bytes, not text: a byte that is not valid UTF-8
-/// becomes U+DC80..U+DCFF, which Python's json reads back as exactly the same name (os.fsdecode).
+/// Invalid UTF-8 bytes become U+DC80..U+DCFF, as in Python's os.fsdecode.
 fn string(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
     out.write_all(b"\"")?;
     for chunk in bytes.utf8_chunks() {
@@ -45,10 +44,10 @@ fn list<T>(
 
 pub fn write(out: &mut impl Write, s: &Scan) -> io::Result<()> {
     write!(out, "{{\"files\":{},\"bytes\":{}", s.files, s.bytes)?;
-    // [parent (-1 for the root), own bytes, denied, name]
+    // [parent (-1 for the root), own bytes, total bytes, denied, name]
     list(out, "dirs", &s.dirs, |mut o, d| {
         let parent = d.parent.map_or(-1, |p| p as i64);
-        write!(o, "[{parent},{},{},", d.own, d.denied as u8)?;
+        write!(o, "[{parent},{},{},{},", d.own, d.total, d.denied as u8)?;
         string(&mut o, d.name.as_bytes())?;
         o.write_all(b"]")
     })?;

@@ -14,7 +14,6 @@ from ...ui.console import CYN, GRN, GRY, RED, YEL, B, R, hs, safe, section, size
 from . import caches, downloads, dups, system
 
 GROUPS = ["safe", "sys", "dl", "dup"]
-PERSONAL = {"dl", "dup"}  # the user's own files: deleting them asks for a typed word
 
 # order matters: earlier detectors claim paths so later ones skip them
 DETECTORS = [
@@ -74,7 +73,7 @@ def analyze(ctx) -> list:
             steps.end(t("clean.detector_error", err=safe(e)), ok=False)
     items = [it for it in items if it.size < 0 or it.size >= 50 * MB]
     for it in items:
-        it.selected = it.level == "rec" and (ctx.admin or not it.admin)
+        it.selected = it.level == "rec" and not it.personal and (ctx.admin or not it.admin)
     items.sort(key=lambda it: (GROUPS.index(it.group), it.level != "rec", -max(it.size, 0)))
     return items
 
@@ -153,7 +152,7 @@ def log_line(log) -> list:
 def _confirm(ctx, sel: list, total: int) -> bool:
     if ctx.dry:
         return True
-    personal = [it for it in sel if it.group in PERSONAL]
+    personal = [it for it in sel if it.personal]
     if screen.active():
         lines = [""]
         for g in GROUPS:

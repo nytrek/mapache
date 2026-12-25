@@ -307,11 +307,7 @@ def _select_numbers(items, admin, title, group_label, sorts) -> list:
 
 def select(items: list, admin: bool, title: str, group_label=lambda g: g, sorts=None, guide: str = "",
            topic: str = "select", on_root=None) -> list:
-    """Show the list and return the items the user selected.
-
-    sorts: [(label, key function)], cycled with `o`. guide: what to do here, in one sentence.
-    on_root: reopens Mapache as root, offered when some item needs it.
-    """
+    """Checkbox list. Returns the selected items. sorts: [(label, key function)]."""
     if tui_supported():
         return _select_tui(items, admin, title, group_label, sorts, guide, topic, None if admin else on_root)
     return _select_numbers(items, admin, title, group_label, sorts)
@@ -350,12 +346,7 @@ def _menu_numbers(title, options, subtitle):
 
 def menu(title: str, options: list, subtitle: str = "", start: int = 0, top=None, after=(), keys: str = "",
          hotkeys=None, topic: str = "menu", home: bool = False, note: str = ""):
-    """options: [{key, label, desc, hint?, group?}]. Return the chosen key, or None.
-
-    top(W, H): lines that replace the plain header. after: lines below the options.
-    hotkeys: {key pressed: value returned}. home: the first screen, where Esc must not close everything.
-    note: message shown until the next key.
-    """
+    """Pick one of [{key, label, desc, hint?, group?}]. Returns its key, a hotkey value, or None."""
     if not tui_supported():
         return _menu_numbers(title, options, subtitle)
     cur, msg = min(start, len(options) - 1), note

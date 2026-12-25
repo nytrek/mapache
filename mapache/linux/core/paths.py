@@ -4,16 +4,11 @@ import pwd
 from pathlib import Path
 
 ENV = os.environ.get
-IS_WIN = os.name == "nt"
-IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
+IS_ROOT = os.geteuid() == 0
 
 
 def _real_user() -> tuple:
-    """(uid, gid, home) of the person using Mapache, also under sudo or pkexec.
-
-    sudo and pkexec switch HOME to /root: without this, an elevated Mapache would
-    analyze and clean root's folder instead of the user's.
-    """
+    """(uid, gid, home) of the person using Mapache, also under sudo or pkexec."""
     uid = None
     if IS_ROOT:
         for var in ("SUDO_UID", "PKEXEC_UID"):
@@ -37,8 +32,7 @@ ELEVATED = IS_ROOT and REAL_UID != 0  # root, acting for a normal user
 def _xdg(var: str, default: str) -> Path:
     # Under sudo the XDG variables are gone or belong to root: use the user's defaults.
     v = None if ELEVATED else ENV(var)
-    # The spec says to ignore relative paths. The home itself (or a parent) is ignored too: as
-    # "cache folder" it would make the cleaner offer every folder of the user.
+    # A cache folder set to the home (or a parent) would offer every user folder for cleaning.
     if v and os.path.isabs(v):
         p = Path(os.path.normpath(v))
         if p != HOME and p not in HOME.parents:
@@ -55,13 +49,11 @@ STATE = _xdg("XDG_STATE_HOME", ".local/state")
 APP_DIR = CONFIG / "mapache"
 LOG_DIR = STATE / "mapache" / "logs"
 
-# Freed-space checks measure this filesystem; the default disk scan starts here.
-SYSROOT = "/"
 SCAN_ROOT = HOME
 
 TRASH = DATA / "Trash"
 
-KB, MB, GB = 1024, 1024 ** 2, 1024 ** 3
+MB, GB = 1024 ** 2, 1024 ** 3
 DAY = 86400
 
 # Virtual-machine disk images: the duplicate and large-file heuristics skip these.

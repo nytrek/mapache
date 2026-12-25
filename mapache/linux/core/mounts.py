@@ -1,8 +1,7 @@
 """Mounted filesystems: real disks versus virtual, network and FUSE ones."""
 import os
 
-# Filesystems that live on a local disk. Everything else (proc, tmpfs, overlay,
-# nfs, cifs, fuse.sshfs, the flatpak portal...) is never walked by the disk scan.
+# Local disks. Anything else is never walked.
 REAL_FS = {"ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "zfs", "bcachefs", "jfs", "nilfs2",
            "reiserfs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk"}
 
@@ -15,7 +14,7 @@ def mounts() -> list:
     """[(source, target, fstype, options)] from /proc/self/mounts."""
     out = []
     try:
-        with open("/proc/self/mounts", encoding="utf-8", errors="replace") as f:
+        with open("/proc/self/mounts", encoding="utf-8", errors="surrogateescape") as f:
             for line in f:
                 parts = line.rstrip("\n").split(" ")
                 if len(parts) >= 4:

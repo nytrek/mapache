@@ -4,7 +4,7 @@ import time
 from functools import partial
 from pathlib import Path
 
-from ...core.fs import clear_contents, clear_paths, del_paths, disp, exists, in_tool_dir, is_under, lp
+from ...core.fs import clear_contents, clear_paths, del_paths, exists, in_tool_dir, is_under
 from ...core.model import Item
 from ...core.paths import CACHE, CONFIG, DATA, DAY, HOME, MB, TRASH
 from ...core.proc import run_cmd, which
@@ -15,8 +15,7 @@ G = "safe"
 
 
 class Collector:
-    """Builds cache items and remembers every folder offered, so the final sweep of
-    ~/.cache only shows what no other rule covered."""
+    """Builds cache items and remembers which folders were already offered."""
 
     def __init__(self, ctx):
         self.ctx, self.items, self.used = ctx, [], []
@@ -42,8 +41,10 @@ def empty_trash(log):
 
 def trash(col: Collector):
     if (TRASH / "files").is_dir():
-        col.add(t("cache.trash"), [TRASH / "files", TRASH / "info", TRASH / "expunged"], "rec",
+        col.add(t("cache.trash"), [TRASH / "files", TRASH / "info", TRASH / "expunged"], "opt",
                 t("cache.trash_note"), action=empty_trash, order=99)
+        for it in col.items[-1:]:
+            it.personal = True
 
 
 # --- Package-manager download caches ---
@@ -72,8 +73,6 @@ def tools(col: Collector):
 
 
 # --- Browsers ---
-# On Linux the main cache of Chromium browsers lives in ~/.cache, but code, GPU and
-# service-worker caches stay inside each profile in ~/.config.
 CHROMIUM = [
     ("Chrome", "google-chrome"),
     ("Chromium", "chromium"),
@@ -154,7 +153,7 @@ def steam_roots() -> list:
 def steam(col: Collector):
     roots = steam_roots()
     col.add(t("cache.steam_junk"), [r / "steamapps" / d for r in roots for d in ("downloading", "temp")],
-            "rec", t("cache.steam_junk_note"))
+            "opt", t("cache.steam_junk_note"))
     col.add(t("cache.steam_shaders"), [r / "steamapps" / "shadercache" for r in roots],
             "opt", t("cache.steam_shaders_note"))
 
@@ -166,13 +165,13 @@ def node_modules_items(ctx) -> list:
         return []
     stale = []
     for nm in ctx.scan.dirs_named("node_modules"):
-        proj = Path(disp(nm)).parent
+        proj = Path(nm).parent
         # Only user projects, not node_modules nested inside tools or packages.
         if not is_under(proj, HOME) or in_tool_dir(proj) or not exists(proj / "package.json"):
             continue
         last = 0.0
         try:
-            for e in os.scandir(lp(proj)):
+            for e in os.scandir(proj):
                 if e.name != "node_modules":
                     try:
                         last = max(last, e.stat(follow_symlinks=False).st_mtime)
@@ -181,7 +180,7 @@ def node_modules_items(ctx) -> list:
         except OSError:
             continue
         if time.time() - last > 90 * DAY:
-            stale.append((disp(nm), proj))
+            stale.append((nm, proj))
     if not stale:
         return []
     names = ", ".join(p.name for _, p in stale[:4]) + ("…" if len(stale) > 4 else "")

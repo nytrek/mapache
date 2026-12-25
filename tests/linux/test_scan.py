@@ -34,6 +34,7 @@ def build(root: Path):
 class Engines(unittest.TestCase):
     def test_same_result(self):
         if not scan.scanner_exe():
+            self.assertNotIn("CI", os.environ, "CI must test the Rust scanner")
             self.skipTest("scanner not built")
         with tempfile.TemporaryDirectory() as d:
             build(Path(d))
@@ -45,11 +46,21 @@ class Engines(unittest.TestCase):
         self.assertEqual(len(rs.skipped), 2)
         self.assertEqual(rs.denied, [os.path.join(d, "closed")])
 
+    def test_rust_is_the_one_used(self):
+        if not scan.scanner_exe():
+            self.skipTest("scanner not built")
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(scan.DriveScan, "_worker", side_effect=AssertionError("Python walked")):
+            sc = scan.scan_drive(d, progress=False)
+        self.assertEqual((sc.engine, sc.fallback), ("Rust", ""))
+
     def test_falls_back_when_the_scanner_fails(self):
         with tempfile.TemporaryDirectory() as d, mock.patch("builtins.print"):
             for broken in ("/usr/bin/false", "/usr/bin/true", "/usr/bin/echo"):
                 with mock.patch.object(scan, "scanner_exe", return_value=broken):
-                    self.assertEqual(scan.scan_drive(d, progress=False).engine, "Python")
+                    sc = scan.scan_drive(d, progress=False)
+                    self.assertEqual(sc.engine, "Python")
+                    self.assertTrue(sc.fallback)
 
 
 if __name__ == "__main__":

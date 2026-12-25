@@ -14,8 +14,7 @@ from .paths import HOME, IS_ROOT
 
 PACMAN_LOG = "/var/log/pacman.log"
 
-# Never offered, and a removal that would take one of these along is refused: without them the
-# system may not boot, log in, show a desktop, reach the network or install packages again.
+# Never removed: boot, login, desktop, network and package management depend on them.
 PROTECTED = re.compile(r"""^(
     base | base-devel | filesystem | glibc | coreutils | util-linux | shadow | pam | sudo | opendoas | polkit.*
   | systemd.* | dbus.* | pacman.* | .*-keyring | .*-mirrorlist | archlinux-.* | cachyos-.* | chwd
@@ -94,10 +93,7 @@ def parse_qi(text: str) -> list:
 
 
 def read_all() -> tuple:
-    """({name: Package}, chosen, orphans): everything installed, and what nothing else needs.
-
-    The queries are independent and each one takes a while, so they run at the same time.
-    """
+    """({name: Package}, chosen, orphans), from queries that run in parallel."""
     launchers = glob.glob("/usr/share/applications/*.desktop")
     queries = [["pacman", "-Qi"], ["pacman", "-Qmq"], ["pacman", "-Qettq"], ["pacman", "-Qdtq"]]
     with ThreadPoolExecutor(5) as pool:
@@ -121,7 +117,7 @@ def _owners(files: list) -> set:
     if not files:
         return set()
     try:
-        r = subprocess.run(["pacman", "-Qqo", "--", *files], capture_output=True, text=True, timeout=60,
+        r = subprocess.run(["pacman", "-Qqo", "--", *files], capture_output=True, text=True, errors="replace", timeout=60,
                            **privs.child_c())
     except (OSError, subprocess.SubprocessError):
         return set()
@@ -133,7 +129,7 @@ def removal_plan(names: list) -> tuple:
     try:
         # -n and --print cannot go together; -Rs takes exactly the same packages.
         r = subprocess.run(["pacman", "-Rs", "--print", "--print-format", "%n %s", "--", *names],
-                           capture_output=True, text=True, timeout=60, **privs.child_c())
+                           capture_output=True, text=True, errors="replace", timeout=60, **privs.child_c())
     except (OSError, subprocess.SubprocessError) as e:
         return [], str(e)
     if r.returncode != 0:
@@ -176,7 +172,7 @@ def flatpak_apps() -> list | None:
     try:
         r = subprocess.run(["flatpak", "list", "--app",
                             "--columns=application,name,version,size,installation"],
-                           capture_output=True, text=True, timeout=60, **privs.child_c())
+                           capture_output=True, text=True, errors="replace", timeout=60, **privs.child_c())
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode != 0:
@@ -222,10 +218,7 @@ def _still_there(base: str, folder: str) -> bool:
 
 
 def match_leftovers(folders: list, removed: dict, present: set) -> list:
-    """[(folder, package, date)]: folders named like a package that was removed and is not back.
-
-    The proof is pacman's own log. A folder that merely looks unknown is never offered.
-    """
+    """[(folder, package, date)] of folders whose package pacman's log shows as removed."""
     gone = {}
     for pkg, date in removed.items():
         b = base_name(pkg)

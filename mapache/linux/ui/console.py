@@ -25,7 +25,7 @@ def _c(code):
     return f"\033[{code}m" if COLOR else ""
 
 
-R, B, REV = _c(0), _c(1), _c(7)
+R, B = _c(0), _c(1)
 RED, GRN, YEL, BLU, MAG, CYN, GRY = _c(91), _c(92), _c(93), _c(94), _c(95), _c(96), _c(90)
 
 
@@ -67,10 +67,7 @@ _UNSAFE = re.compile("[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069\
 
 
 def safe(s) -> str:
-    """Text to show on screen when it comes from a file name or another program.
-
-    A name can carry terminal codes (rewrite the screen, set the clipboard) or fake its order.
-    """
+    """Strip control characters: file names could send terminal codes."""
     return _UNSAFE.sub("\ufffd", str(s))
 
 

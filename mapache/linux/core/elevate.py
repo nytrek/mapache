@@ -4,8 +4,7 @@ import shutil
 import subprocess
 import sys
 
-# Folder that contains the `mapache` package, so the elevated copy imports this same code
-# whatever its working directory (pkexec switches it) and with no PYTHONPATH (sudo resets it).
+# Lets the root copy import this same code from any working directory.
 _PKG_PARENT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -17,15 +16,9 @@ def is_admin() -> bool:
 
 
 def relaunch_admin(extra=None) -> bool:
-    """Re-exec Mapache as root, in this same terminal.
-
-    On success the current process is replaced and this never returns.
-    If no elevation tool works it returns False and leaves MAPACHE_ELEVATE_ERR set.
-    The elevated copy finds the real user through SUDO_UID / PKEXEC_UID (see paths.py).
-    """
+    """Re-exec Mapache as root in this terminal. Returns False if it could not."""
     extra = list(extra or [])
-    # -I: without it Python would import modules from the current folder, so opening Mapache inside
-    # a folder with a planted json.py would run it as root. append: ours never shadow the stdlib.
+    # -I: never import modules from the current folder as root.
     code = f"import sys; sys.path.append({_PKG_PARENT!r}); from mapache.app import main; main()"
     cmd = [sys.executable, "-I", "-c", code, *extra]
     for runner in ("sudo", "pkexec"):

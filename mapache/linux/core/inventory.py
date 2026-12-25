@@ -101,6 +101,10 @@ def _acf(text: str, key: str) -> str:
     return m.group(1) if m else ""
 
 
+def _number(text: str) -> int:
+    return int(text) if text.isascii() and text.isdigit() else 0
+
+
 def steam_games() -> list:
     """[{name, size, last_played, tool, path}] of installed Steam apps, largest first."""
     games = []
@@ -111,8 +115,7 @@ def steam_games() -> list:
             except OSError:
                 continue
             name = _acf(text, "name") or acf.stem
-            size = int(_acf(text, "SizeOnDisk") or 0)
-            last = int(_acf(text, "LastPlayed") or 0)
+            size, last = _number(_acf(text, "SizeOnDisk")), _number(_acf(text, "LastPlayed"))
             folder = lib / "steamapps" / "common" / _acf(text, "installdir")
             games.append(dict(name=name, size=size, last_played=last,
                               tool=bool(TOOL_NAMES.match(name)), path=str(folder)))

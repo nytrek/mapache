@@ -65,11 +65,7 @@ def collect() -> list:
 
 
 def _run_live(cmd: list, log, as_root: bool = False) -> bool:
-    """Run a package manager on the user's terminal: password prompts and progress stay visible.
-
-    No timeout, and Ctrl+C is left to the package manager: killing pacman halfway would leave the
-    package database locked.
-    """
+    """Run a package manager on the user's terminal. Ctrl+C is left to it: killing pacman locks its database."""
     shown = " ".join(cmd)
     if log.dry:
         log(t("proc.sim_run", cmd=shown), GRY)
@@ -183,7 +179,7 @@ def _run(ctx):
     items = collect()
     if not items:
         if tui:
-            screen.message(title, t("prog.nothing"), GRN)
+            screen.message(title, *((t("prog.nothing"), GRN) if distro.is_arch() else (t("prog.only_arch"), YEL)))
         else:
             print(f"  {GRN}{t('prog.nothing')}{R}")
         return
@@ -191,7 +187,7 @@ def _run(ctx):
              (t("prog.sort_name"), lambda it: it.title.lower())]
     while True:
         sel = selector.select(items, ctx.admin, title, group_label=lambda g: t(f"prog.g_{g}"), sorts=sorts,
-                              guide=t("prog.step1"), topic="programs")
+                              guide=t("prog.step1" if distro.is_arch() else "prog.only_arch"), topic="programs")
         if not sel:
             if not tui:
                 print(f"\n  {GRY}{t('prog.nothing_removed')}{R}")

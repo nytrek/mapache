@@ -30,10 +30,7 @@ def why_not(p) -> str:
 
 
 def move_to_trash(p) -> Path:
-    """Move `p` to ~/.local/share/Trash and return its new path. Raises OSError on failure.
-
-    Only renames: something on another filesystem fails instead of being copied and deleted.
-    """
+    """Rename `p` into the trash and return its new path. Raises OSError."""
     src = Path(os.path.abspath(str(p)))
     files, infos = TRASH / "files", TRASH / "info"
     for d in (files, infos):

@@ -1,10 +1,4 @@
-//! mapache-scan: walks a folder tree in parallel and reports the space each folder uses on disk.
-//!
-//! Usage: mapache-scan [--skip PATH]... [--skip-name NAME]... [--big-min N] [--top N] -- ROOT
-//!
-//! Read-only: it only lists folders and reads metadata, and never follows symlinks.
-//! stdout: progress lines `P <files> <bytes>`, then one line with the JSON result.
-#![forbid(unsafe_code)]
+//! Parallel, read-only disk usage scanner. Prints `P <files> <bytes>` progress and one JSON line.
 
 mod json;
 mod walk;

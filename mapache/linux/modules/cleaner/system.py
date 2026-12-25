@@ -1,7 +1,4 @@
-"""System-level cleanup for Arch/pacman systems: cache, journal, coredumps, Flatpak runtimes.
-
-Orphaned packages are handled by the programs module, which shows what goes along with them.
-"""
+"""System cleanup: pacman cache, journal, coredumps and Flatpak runtimes."""
 import os
 import re
 import subprocess
@@ -30,7 +27,7 @@ def paccache_savings(keep: int) -> int:
     total, known = 0, False
     for args in ([f"-dk{keep}"], ["-duk0"]):
         try:
-            r = subprocess.run(["paccache", *args], capture_output=True, text=True, timeout=120,
+            r = subprocess.run(["paccache", *args], capture_output=True, text=True, errors="replace", timeout=120,
                                **privs.child_c())
         except (OSError, subprocess.SubprocessError):
             continue

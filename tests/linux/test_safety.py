@@ -7,9 +7,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mapache.core import elevate, fs, log, paths, trash
+from mapache.core import elevate, fs, log, mounts, paths, trash
 from mapache.core.ctx import Ctx
 from mapache.core.model import BigFile, Item
+from mapache.modules import diskreport
 from mapache.modules.cleaner import dups
 from mapache.ui import console
 
@@ -116,6 +117,38 @@ class Environment(unittest.TestCase):
             sudo.return_value = 1  # wrong password: Mapache must stay open as the user
             self.assertFalse(elevate.relaunch_admin([]))
             ex.assert_not_called()
+
+
+class Untrusted(unittest.TestCase):
+    def test_extension_cannot_send_terminal_codes(self):
+        out = io.StringIO()
+        sc = mock.Mock(scanned=10 ** 9)
+        sc.ext_totals.return_value = {"\x1b]52;c;evil\x07": 10 ** 9}
+        with contextlib.redirect_stdout(out):
+            diskreport.report_types(sc, 80)
+        self.assertNotIn("\x1b]", out.getvalue())
+        self.assertNotIn("\x07", out.getvalue())
+
+    def test_mount_with_a_non_utf8_name_is_seen(self):
+        line = b"/dev/sdb1 /mnt/a\xff ext4 rw 0 0\n"
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(line)
+            f.flush()
+            real = open
+            with mock.patch("builtins.open", lambda p, *a, **k: real(f.name, *a, **k)):
+                self.assertEqual(mounts.mounts()[0][1], os.fsdecode(b"/mnt/a\xff"))
+
+    def test_user_folders_survive_when_left_empty(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            dirs = {n: home / n for n in ("T\u00e9l\u00e9chargements", "a/Bilder", "a/b/c")}
+            for p in dirs.values():
+                p.mkdir(parents=True)
+            with mock.patch.object(fs, "HOME", home), \
+                    mock.patch.object(fs, "_user_dirs", lambda: {"X": home / "a/Bilder"}):
+                for p in dirs.values():
+                    fs.remove_empty_parent(p / "f", mock.Mock(dry=False))
+            self.assertEqual([p.exists() for p in dirs.values()], [True, True, False])
 
 
 if __name__ == "__main__":

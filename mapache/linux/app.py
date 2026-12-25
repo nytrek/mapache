@@ -4,7 +4,7 @@ import os
 from functools import partial
 
 from . import APP_NAME, __version__, config, i18n
-from .core import distro, mounts, privs
+from .core import distro, mounts, privs, scan
 from .core.ctx import Ctx
 from .core.elevate import is_admin, relaunch_admin
 from .i18n import t
@@ -54,7 +54,7 @@ def _home_top(ctx: Ctx):
     disks = [d for d in mounts.disks() if d["total"] >= 8 * 1024 ** 3 or "/" in d["targets"]][:3]
     name_w = min(20, max((width(d["targets"][0]) for d in disks), default=1))
     saved = config.load()
-    last = saved.get("last_clean")
+    last, freed = saved.get("last_clean"), saved.get("last_freed")
     tags = [f"v{__version__}", console.safe(distro.info()["name"])]
     badge = f"{YEL}{B}root{R}" if ctx.admin else f"{GRY}{t('app.no_admin')}{R}"
     if ctx.dry:
@@ -66,8 +66,8 @@ def _home_top(ctx: Ctx):
         else:
             out = ["", f"  {B}{ACC}{APP_NAME.upper()}{R}"]
         out += [f"  {GRY}{' · '.join(tags)}{R}  {badge}", "", *(_disk_line(d, name_w, W) for d in disks)]
-        if isinstance(last, int):
-            out.append(f"  {GRY}{t('home.last', ago=ago(last), size=hs(saved.get('last_freed', 0)))}{R}")
+        if isinstance(last, int) and isinstance(freed, int):
+            out.append(f"  {GRY}{t('home.last', ago=ago(last), size=hs(freed))}{R}")
         return [*out, ""]
     return top
 
@@ -104,6 +104,8 @@ def main_menu(ctx: Ctx):
         foot = t("keys.home") + ("" if ctx.admin else f"|a={t('home.admin')}")
         if "last_clean" not in config.load():
             soon = [*(f"  {YEL}{x}{R}" for x in screen.wrap(t("home.tip"), min(screen.size()[0], 110) - 5)), "", *soon]
+        if not scan.scanner_exe():
+            soon = [*(f"  {YEL}{x}{R}" for x in screen.wrap(t("home.no_rust"), min(screen.size()[0], 110) - 5)), "", *soon]
         choice = selector.menu(APP_NAME.upper(), opts, f"v{__version__}", start=last, top=_home_top(ctx), after=soon,
                                topic="home", home=True, note=note, keys=foot, hotkeys={"s": "simulate", "i": "lang", **({} if ctx.admin else {"a": "admin"})})
         note = ""
@@ -141,8 +143,7 @@ def _reopen_as_root(ctx: Ctx, command):
 
 
 def _offer_root(args):
-    # The cleaner touches system paths (pacman cache, journal) and a whole-system
-    # analysis reads protected folders: both work better as root.
+    # Only these need root: system caches and protected folders.
     if args.elevated or not (args.command == "clean" or args.all):
         return
     try:

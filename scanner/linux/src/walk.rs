@@ -1,4 +1,4 @@
-//! Parallel folder walk. Same rules as the Python fallback in mapache/core/scan.py.
+//! Parallel folder walk. Keep the rules in step with mapache/core/scan.py.
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -24,7 +24,8 @@ pub struct Dir {
     pub id: usize,
     pub parent: Option<usize>, // None only for the root
     pub name: OsString,
-    pub own: u64, // bytes of its direct files
+    pub own: u64,   // bytes of its direct files
+    pub total: u64, // plus everything below
     pub denied: bool,
 }
 
@@ -186,12 +187,21 @@ fn visit(sh: &Shared, job: Job, out: &mut Scan, heap: &mut Heap, found: &mut Vec
         parent: job.parent,
         name,
         own,
+        total: own,
         denied,
     });
 }
 
-/// Walk `opts.root`. `progress(files, bytes)` is called ~10 times a second; returning false
-/// cancels the scan and yields None.
+/// Add each folder to its parent. Children come after parents, so one backwards pass is enough.
+fn add_up(dirs: &mut [Dir]) {
+    for i in (1..dirs.len()).rev() {
+        if let Some(p) = dirs[i].parent {
+            dirs[p].total += dirs[i].total;
+        }
+    }
+}
+
+/// Walk `opts.root`. Cancels and yields None when `progress` returns false.
 pub fn scan(opts: &Options, progress: impl Fn(u64, u64) -> bool) -> Option<Scan> {
     let cpus = thread::available_parallelism().map_or(4, |n| n.get());
     let root = Job {
@@ -244,6 +254,7 @@ pub fn scan(opts: &Options, progress: impl Fn(u64, u64) -> bool) -> Option<Scan>
         return None;
     }
     all.dirs.sort_unstable_by_key(|d| d.id);
+    add_up(&mut all.dirs);
     top.sort_unstable_by(|a, b| b.cmp(a));
     top.truncate(opts.top);
     all.top = top;
@@ -256,6 +267,7 @@ pub fn scan(opts: &Options, progress: impl Fn(u64, u64) -> bool) -> Option<Scan>
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+    use std::path::Path;
 
     fn tmp(name: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!("mapache-scan-{}-{name}", std::process::id()));
@@ -264,9 +276,9 @@ mod tests {
         p
     }
 
-    fn run(root: &PathBuf, skip: &[&str]) -> Scan {
+    fn run(root: &Path, skip: &[&str]) -> Scan {
         let o = Options {
-            root: root.clone(),
+            root: root.to_path_buf(),
             skip_names: skip.iter().map(OsString::from).collect(),
             big_min: 10_000,
             top: 2,
@@ -293,6 +305,7 @@ mod tests {
         for i in 0..50 {
             fs::create_dir_all(r.join(format!("d{i}/x/y"))).unwrap();
         }
+        fs::write(r.join("d7/x/y/f"), vec![1u8; 9000]).unwrap();
         fs::create_dir_all(r.join(".snapshots/1")).unwrap();
         let s = run(&r, &[".snapshots"]);
         assert_eq!((s.dirs.len(), s.skipped.len()), (151, 1));
@@ -300,6 +313,7 @@ mod tests {
             assert_eq!(d.id, i);
             assert!(d.parent.map_or(i == 0, |p| p < i));
         }
+        assert_eq!(s.dirs[0].total, s.bytes);
         fs::remove_dir_all(r).unwrap();
     }
 

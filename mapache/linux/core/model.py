@@ -18,9 +18,11 @@ class Item:
     selected: bool = False
     tag: str = ""  # optional label that replaces the recommended/optional column
     key: object = None  # optional source object
+    personal: bool = False  # cannot be recreated: never preselected, needs a typed word
 
     def __post_init__(self):
-        # Display texts carry file names, which anyone who wrote the file can choose.
+        self.personal = self.personal or self.group in ("dl", "dup")
+        # Titles can carry untrusted file names.
         self.title, self.note, self.tag = safe(self.title), safe(self.note), safe(self.tag)
 
 

@@ -2,6 +2,7 @@
 name = "mapache-scan"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.87"
 description = "Fast parallel disk usage scanner for Mapache (Linux)"
 license = "MIT"
 publish = false

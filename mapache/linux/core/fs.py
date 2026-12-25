@@ -7,17 +7,9 @@ from pathlib import Path
 from ..i18n import t
 from ..ui.console import GRN, GRY, YEL
 from .mounts import mounts
-from .paths import HOME
+from .paths import HOME, _user_dirs
 
 # --- Paths ---
-
-def disp(p) -> str:
-    return str(p)
-
-
-def lp(p) -> str:  # kept for parity with the Windows version (no long-path prefix here)
-    return str(p)
-
 
 def norm(p) -> str:
     return os.path.normpath(str(p))
@@ -34,18 +26,12 @@ def is_under(p, parent) -> bool:
     return a == b or a.startswith(b.rstrip(os.sep) + os.sep)  # rstrip: parent "/" must not become "//"
 
 
-# Folders owned by a tool or package: loose files inside are never offered
-# (duplicates, virtualenvs, caches, VCS internals...).
+# Files inside these belong to a tool and are never offered.
 TOOL_SEGMENTS = {"node_modules", "site-packages", "venv", "__pycache__", "vendor", "flatpak"}
 
 
 def in_tool_dir(p) -> bool:
-    """True if the path goes through a tool or program folder.
-
-    Every dot folder counts (~/.local, ~/.config, ~/.vscode-oss, .git, .venv...): programs
-    keep their own files there, and two identical copies are often both in use, e.g. the
-    same binary inside ~/.local/share/<app>/versions and inside an editor extension.
-    """
+    """True if the path goes through a tool folder. Every dot folder counts."""
     segs = [s for s in str(p).split(os.sep) if s]
     return any(s in TOOL_SEGMENTS or (s.startswith(".") and s not in (".", "..")) for s in segs)
 
@@ -142,7 +128,7 @@ def _mounted_inside(p) -> str:
 def _refuse_mount(p, log) -> bool:
     m = _mounted_inside(p)
     if m:
-        log(t("fs.has_mount", path=disp(p), mount=m), YEL)
+        log(t("fs.has_mount", path=str(p), mount=m), YEL)
     return bool(m)
 
 
@@ -152,17 +138,17 @@ def rm(p, log) -> bool:
     if not os.path.islink(str(p)) and _refuse_mount(p, log):
         return False
     if log.dry:
-        log(t("fs.sim_delete", path=disp(p)), GRY)
+        log(t("fs.sim_delete", path=str(p)), GRY)
         return True
     ok = _rm(p)
-    log(t("fs.deleted", path=disp(p)) if ok else t("fs.partial", path=disp(p)), GRN if ok else YEL)
+    log(t("fs.deleted", path=str(p)) if ok else t("fs.partial", path=str(p)), GRN if ok else YEL)
     return ok
 
 
 def clear_contents(p, log, keep=()) -> bool:
     s = str(p)
     if os.path.islink(s):  # its contents live somewhere else, maybe among the user's documents
-        log(t("fs.is_link", path=disp(p)), YEL)
+        log(t("fs.is_link", path=str(p)), YEL)
         return False
     if not os.path.isdir(s):
         return rm(p, log) if os.path.lexists(s) else True
@@ -171,16 +157,16 @@ def clear_contents(p, log, keep=()) -> bool:
     try:
         entries = [e for e in os.scandir(s) if e.name not in keep]
     except OSError as e:
-        log(t("fs.cant_open", path=disp(p), err=e.strerror), YEL)
+        log(t("fs.cant_open", path=str(p), err=e.strerror), YEL)
         return False
     if log.dry:
-        log(t("fs.sim_empty", path=disp(p), n=len(entries)), GRY)
+        log(t("fs.sim_empty", path=str(p), n=len(entries)), GRY)
         return True
     fails = sum(0 if _rm(e.path) else 1 for e in entries)
     if fails:
-        log(t("fs.in_use_left", path=disp(p), fails=fails, n=len(entries)), YEL)
+        log(t("fs.in_use_left", path=str(p), fails=fails, n=len(entries)), YEL)
     else:
-        log(t("fs.emptied", path=disp(p)), GRN)
+        log(t("fs.emptied", path=str(p)), GRN)
     return fails == 0
 
 
@@ -194,13 +180,9 @@ def del_paths(paths, log):
         rm(p, log)
 
 
-PROTECTED_NAMES = {"downloads", "descargas", "documents", "documentos", "desktop", "escritorio",
-                   "videos", "música", "musica", "music", "pictures", "imágenes", "imagenes", "home"}
-
-
 def remove_empty_parent(p, log):
-    parent = Path(disp(p)).parent
-    if parent.name.lower() in PROTECTED_NAMES or str(parent) == str(HOME) or log.dry:
+    parent = Path(str(p)).parent
+    if log.dry or parent in (HOME, *_user_dirs().values()) or parent.parent == HOME:
         return
     try:
         os.rmdir(parent)  # only works when it is empty

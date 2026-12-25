@@ -17,10 +17,7 @@ class Ctx:
         self.claimed = []  # paths already offered by a detector
 
     def ensure_scan(self, root=SCAN_ROOT, exact: bool = False):
-        """The shared scan of `root`, reusing the last one when it covers that folder.
-
-        exact=True rescans unless the last scan started exactly at `root` (reports need that).
-        """
+        """Scan of `root`, reusing the last one if it covers it (exact=True: only if it started there)."""
         root = os.path.abspath(str(root))
         s = self.scan
         if s is None or (s.root != root if exact else not is_under(root, s.root)):

@@ -37,10 +37,6 @@ def t(key: str, /, **kw) -> str:  # positional-only so texts can use a {key} pla
     return s
 
 
-def has(key: str) -> bool:
-    return key in _load(_cur) or key in _load("en")
-
-
 def detect_lang() -> str:
     """System locale from the usual environment variables."""
     for var in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"):

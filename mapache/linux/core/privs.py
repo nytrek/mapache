@@ -1,9 +1,6 @@
-"""Privileges when Mapache was opened with sudo or pkexec.
+"""Under sudo, work as the user and take root back only for system operations.
 
-Everything in the user's home is done with the user's own identity, and root is taken back only
-around specific system operations. The home is writable by any program the user runs: if root
-worked there, a planted symlink (~/.cache/pip -> /etc) would make it delete or give away system
-files. With the identity switched it is the kernel that refuses, with no check to race against.
+The home is writable by any program, so root must never delete or write there.
 """
 import os
 import pwd
@@ -46,10 +43,7 @@ def root():
 
 
 def child() -> dict:
-    """subprocess arguments so a command runs fully as the current identity.
-
-    Switching the effective user is not enough: a child would keep root as its real user.
-    """
+    """subprocess arguments that run a command fully as the current identity."""
     if not ELEVATED:
         return {}
     if os.geteuid() == 0:
