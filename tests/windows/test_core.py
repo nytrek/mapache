@@ -1,4 +1,4 @@
-"""Tests that run on any OS: python -m pytest  or  python tests/test_core.py"""
+"""Windows tests: python tests/windows/test_core.py. Two need Windows paths and are skipped elsewhere."""
 import atexit
 import json
 import os
@@ -209,6 +209,7 @@ def test_uninstaller_plan():
 def test_userassist_and_prefetch_parsing():
     import codecs
     import struct
+
     from mapache.windows.modules.programs import lastuse
     ft = int((1_700_000_000 + lastuse.EPOCH_DIFF) * 1e7)
     data = bytearray(72)
@@ -249,6 +250,7 @@ def test_userassist_and_prefetch_parsing():
 
 def test_lnk_parsing():
     import struct
+
     from mapache.windows.core.lnk import LNK_CLSID, parse_lnk
     target = "C:\\Program Files\\App\\app.exe"
     base = target.encode("latin-1") + b"\0"
@@ -263,6 +265,7 @@ def test_lnk_parsing():
 
 def test_program_filters_and_leftover_names():
     from types import SimpleNamespace as NS
+
     from mapache.windows.modules.programs.inventory import critical_kind, is_system_entry
     from mapache.windows.modules.programs.leftovers import Context, norm
     assert is_system_entry({"DisplayName": "Security Update for Windows (KB5034441)"})
@@ -598,10 +601,57 @@ def test_mft_scan_load_and_fallback():
         sc.MftScan.run = old
 
 
+def test_personal_files_are_never_preselected():
+    from types import SimpleNamespace as NS
+
+    from mapache.windows.core.fs import disp, path_size
+    from mapache.windows.modules.cleaner import downloads, dups
+    d = _tmpdir()
+    a, b = d / "a.mkv", d / "b.mkv"
+    for f in (a, b):
+        f.write_bytes(b"x" * 5000)
+    big = [BigFile(str(f), 5000, 0, i) for i, f in enumerate((a, b))]
+    ctx = NS(scan=NS(big=big), claimed_by=lambda p: False, contains_claimed=lambda p: False, claim=lambda p: None)
+    old = dups.USERS, dups.in_skipped_dir
+    dups.USERS, dups.in_skipped_dir = d, lambda p: False
+    try:
+        found = dups.detect(ctx)
+    finally:
+        dups.USERS, dups.in_skipped_dir = old
+    assert [i.level for i in found] == ["opt"]
+    (d / "Downloads" / "game").mkdir(parents=True)
+    (d / "Downloads" / "game.zip").write_bytes(b"x")
+    ctx.size = lambda p: 2 << 30 if disp(p).endswith(".zip") else path_size(p)
+    old = downloads.user_dirs
+    downloads.user_dirs = lambda: [d]
+    try:
+        found = downloads.detect(ctx)
+    finally:
+        downloads.user_dirs = old
+    assert [(i.title, i.level) for i in found] == [("game.zip", "opt")]
+
+
+def test_leaves_the_current_folder():
+    from mapache.windows.core.elevate import leave_current_dir
+    old = os.getcwd()
+    try:
+        leave_current_dir()
+        if os.name == "nt":
+            assert os.path.isfile("reg.exe"), os.getcwd()
+    finally:
+        os.chdir(old)
+
+
+NEEDS_WINDOWS = {"test_program_filters_and_leftover_names", "test_mft_scan_load_and_fallback"}
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
+            if os.name != "nt" and name in NEEDS_WINDOWS:
+                print(f"skip  {name}")
+                continue
             try:
                 fn()
                 print(f"ok    {name}")

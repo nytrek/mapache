@@ -3,9 +3,10 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 # Lets the root copy import this same code from any working directory.
-_PKG_PARENT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_PKG_PARENT = str(Path(__file__).resolve().parents[3])
 
 
 def is_admin() -> bool:

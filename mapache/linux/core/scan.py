@@ -215,7 +215,7 @@ _PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Only next to this code: never from PATH or the current folder, since it may run as root.
 SCANNER_PATHS = (
     os.path.join(_PKG_DIR, "bin", "mapache-scan"),
-    os.path.join(os.path.dirname(_PKG_DIR), "scanner", "target", "release", "mapache-scan"),
+    os.path.join(os.path.dirname(os.path.dirname(_PKG_DIR)), "scanner", "linux", "target", "release", "mapache-scan"),
 )
 
 

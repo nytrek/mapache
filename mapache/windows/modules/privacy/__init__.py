@@ -1,5 +1,6 @@
 """Privacy: telemetry, ads, activity history and browser policies, on the hardening engine."""
-from ..harden import Suite, run as _run
+from ..harden import Suite
+from ..harden import run as _run
 from .rules import GUIDES, LEVELS, RULES
 
 PRIVACY = Suite("privacy", RULES, GUIDES, LEVELS)

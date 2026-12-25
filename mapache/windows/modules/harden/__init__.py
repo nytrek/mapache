@@ -13,7 +13,7 @@ from ...core.proc import powershell
 from ...core.winreg_util import key_exists, winreg
 from ...i18n import has, t
 from ...ui import selector
-from ...ui.console import B, CYN, GRN, GRY, R, RED, YEL, is_yes, section, term_width
+from ...ui.console import CYN, GRN, GRY, RED, YEL, B, R, is_yes, section, term_width
 from .engine import RegValue, from_dict
 from .rules import AUDIT_ALIASES, BY_ID, GUIDES, LEVELS, RULES
 

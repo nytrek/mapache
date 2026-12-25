@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mapache import app
-from mapache.core import packages, trash
+from mapache.linux import app
+from mapache.linux.core import packages, trash
 
 
 class Protected(unittest.TestCase):

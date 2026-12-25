@@ -7,7 +7,7 @@ from ...core.proc import powershell, ps_json
 from ...core.uninstaller import is_user_entry, plan, shown, uninstall
 from ...i18n import t
 from ...ui import selector
-from ...ui.console import B, CYN, GRN, GRY, R, RED, YEL, ago, is_yes, section, size_col, term_width
+from ...ui.console import CYN, GRN, GRY, RED, YEL, B, R, ago, is_yes, section, size_col, term_width
 from . import inventory, lastuse, leftovers
 
 CONFIRM_UNINSTALL = {"DESINSTALAR", "UNINSTALL"}

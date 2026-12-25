@@ -9,9 +9,7 @@ import textwrap
 import unicodedata
 
 from ..i18n import t
-from .console import (B, CYN, COLOR, GRN, GRY, MAG, R, REV, YEL, hs, size_col, size_txt,
-                      term_width, trunc)
-
+from .console import COLOR, CYN, GRN, GRY, MAG, REV, YEL, B, R, hs, size_col, size_txt, term_width, trunc
 
 # --- Keyboard ---
 

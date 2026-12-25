@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from ..i18n import t
-from ..ui.console import CYN, GRN, GRY, R, YEL, is_yes
+from ..ui.console import CYN, GRN, GRY, YEL, R, is_yes
 from .fs import lp
 from .proc import run_cmd
 from .winreg_util import key_exists, winreg

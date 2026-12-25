@@ -173,7 +173,7 @@ def node_modules_items(ctx) -> list:
 
 def detect(ctx) -> list:
     items = []
-    items += cache_item(ctx, G, t("cache.recycle"), recycle_dirs(), "rec", t("cache.recycle_note"),
+    items += cache_item(ctx, G, t("cache.recycle"), recycle_dirs(), "opt", t("cache.recycle_note"),
                         action=partial(empty_recycle, ctx.admin), order=99)
     pip = [LOCAL / "pip" / "Cache"]
     items += cache_item(ctx, G, t("cache.pip"), pip, "rec", t("cache.pip_note"), action=partial(clean_pip, pip))

@@ -1,11 +1,12 @@
 """Free up space: run detectors, show recommendations, delete the selection."""
+import os
 import shutil
 import time
 from contextlib import nullcontext
 from functools import partial
 
 from ... import config
-from ...core import privs
+from ...core import mounts, privs
 from ...core.log import Log, new_log_path
 from ...core.paths import HOME, MB
 from ...i18n import t
@@ -84,11 +85,19 @@ def _show_running(done: list, it, n: int, total: int):
     screen.progress(t("clean.cleaning"), lines, n)
 
 
+def _free_space(sync: bool = False) -> int:
+    """Free bytes on the disks that hold the home and the system."""
+    if sync:
+        os.sync()  # btrfs only counts deleted files as free after this
+    free = {d["src"]: d["free"] for d in map(mounts.disk_of, ("/", ROOT)) if d}
+    return sum(free.values()) if free else shutil.disk_usage(ROOT).free
+
+
 def execute(ctx, sel: list):
     """Run every action. Returns (freed bytes, log, [(item, freed, warnings)])."""
     quiet = screen.active()
     log = Log(new_log_path("clean"), ctx.dry, echo=not quiet)
-    free0 = shutil.disk_usage(ROOT).free
+    free0 = _free_space(sync=not ctx.dry)
     if not quiet:
         section(t("clean.cleaning"))
     results, done = [], []
@@ -99,7 +108,7 @@ def execute(ctx, sel: list):
             else:
                 print(f"\n  {B}[{n}/{len(sel)}] {it.title}{R}")
             log.mark(it.title)
-            before, seen, stop = shutil.disk_usage(ROOT).free, len(log.warnings), False
+            before, seen, stop = _free_space(), len(log.warnings), False
             try:
                 with privs.root() if it.admin else nullcontext():
                     it.action(log)
@@ -108,7 +117,7 @@ def execute(ctx, sel: list):
                 stop = True
             except Exception as e:
                 log(t("clean.unexpected", err=str(e)), YEL)
-            gained = 0 if ctx.dry else max(0, shutil.disk_usage(ROOT).free - before)
+            gained = 0 if ctx.dry else max(0, _free_space() - before)
             if gained > MB:
                 log(t("clean.freed_item", size=hs(gained)), GRN)
             warnings = log.warnings[seen:]
@@ -119,7 +128,7 @@ def execute(ctx, sel: list):
     finally:
         log.close()
     ctx.invalidate()
-    return shutil.disk_usage(ROOT).free - free0, log, results
+    return _free_space(sync=not ctx.dry) - free0, log, results
 
 
 def _summary(ctx, total: int, freed: int, log, results: list) -> list:

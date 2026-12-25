@@ -273,7 +273,7 @@ def view(title: str, lines: list, info: str = "", keys: str = "", extra=(), topi
             elif k in ("end", "G"):
                 off = last
             elif k in ("tab", "right") and marks:
-                off = next((m for m in marks if m > off), marks[0] if off >= last else last)
+                off = next((m for m in marks if m > max(off, marks[0])), marks[0] if off >= last else last)
             elif k == "backtab" and marks:
                 off = next((m for m in reversed(marks) if m < off), 0)
             elif k == "?" and topic:

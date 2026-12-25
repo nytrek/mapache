@@ -34,7 +34,7 @@ def detect(ctx) -> list:
             note = t("dl.note_dir" if is_dir else "dl.note_file", user=udir.name, ago=ago(mtime(p)))
             stem = p.name[: -len(ext)] if ext else p.name
             if ext in ARCHIVES and (dl / stem).is_dir():
-                level, note = "rec", note + " · " + t("dl.extracted")
+                note += " · " + t("dl.extracted")
             elif ext in INSTALLERS:
                 note += " · " + t("dl.installer")
             items.append(Item("dl", p.name, size, level, note, partial(del_paths, [p]), order=40))

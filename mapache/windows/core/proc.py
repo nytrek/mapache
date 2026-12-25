@@ -5,7 +5,7 @@ import subprocess
 import time
 
 from ..i18n import t
-from ..ui.console import GRY, R, YEL
+from ..ui.console import GRY, YEL, R
 
 
 def run_cmd(cmd, log, live: bool = False, timeout=None) -> int:

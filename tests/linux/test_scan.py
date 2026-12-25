@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mapache.core import scan
+from mapache.linux.core import scan
 
 
 def facts(sc):

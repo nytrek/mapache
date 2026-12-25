@@ -10,7 +10,6 @@ from ..i18n import t
 from ..ui.console import GRN, GRY, YEL
 from .paths import FILE_ATTRIBUTE_REPARSE_POINT, HOME, IS_WIN, SKIP_TAGS, USERS
 
-
 # --- Paths ---
 
 def disp(p) -> str:

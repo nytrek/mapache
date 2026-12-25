@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ...core.fs import del_paths, ikey, lp, rm
 from ...core.model import Item
-from ...core.paths import DAY, ENV, HOME, LOCAL, PD, PF, PF86
+from ...core.paths import ENV, HOME, LOCAL, PD, PF, PF86
 from ...core.proc import ensure_closed, kill_by_path
 from ...core.uninstaller import uninstall
 from ...core.winreg_util import arp_entries
@@ -153,8 +153,7 @@ def detect_avds(ctx) -> list:
                     pass
         except OSError:
             pass
-        level = "rec" if time.time() - last > 120 * DAY else "opt"
-        items.append(Item("apps", t("avd.title", name=name), ctx.size(avd), level, t("avd.note", ago=ago(last)),
+        items.append(Item("apps", t("avd.title", name=name), ctx.size(avd), "opt", t("avd.note", ago=ago(last)),
                           partial(del_avd, avd, ini), order=10))
     sdk = Path(ENV("ANDROID_HOME") or ENV("ANDROID_SDK_ROOT") or LOCAL / "Android" / "Sdk")
     imgs = sdk / "system-images"

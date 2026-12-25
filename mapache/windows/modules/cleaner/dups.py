@@ -10,7 +10,7 @@ from ...core.paths import MB, USERS, VM_EXT
 from ...i18n import t
 
 # Identical executables and libraries are often intentional (launchers, portable apps):
-# offered as optional, never recommended.
+# the note says so.
 PROGRAM_EXT = {".exe", ".dll", ".sys", ".so", ".jar", ".node", ".pyd"}
 
 
@@ -79,9 +79,9 @@ def detect(ctx) -> list:
     for g in find_duplicates(cands):
         keep = min(g, key=lambda b: (b.ctime, len(b.path)))
         dele = [disp(b.path) for b in g if b is not keep]
-        level, note = "rec", t("dup.note", n=len(g), keep=disp(keep.path), dele="; ".join(dele))
+        level, note = "opt", t("dup.note", n=len(g), keep=disp(keep.path), dele="; ".join(dele))
         if os.path.splitext(keep.path)[1].lower() in PROGRAM_EXT:
-            level, note = "opt", note + " · " + t("dup.program")
+            note += " · " + t("dup.program")
         items.append(Item("dup", t("dup.title", name=Path(disp(keep.path)).name), keep.size * len(dele), level,
                           note, partial(del_files_clean_parent, dele), order=30))
         for d in dele:

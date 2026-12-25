@@ -6,7 +6,7 @@ import time
 from ... import __version__
 from ...core.paths import APP_DIR
 from ...i18n import get_lang, t
-from ...ui.console import B, CYN, GRN, GRY, MAG, R, RED, YEL, bar, strip_ansi, term_width, trunc
+from ...ui.console import CYN, GRN, GRY, MAG, RED, YEL, B, R, bar, strip_ansi, term_width, trunc
 from .checks import CATEGORIES, score
 
 ICONS = {"pass": (GRN, "OK"), "warn": (YEL, "!!"), "fail": (RED, "XX"), "info": (CYN, "i "), "unknown": (GRY, "? ")}

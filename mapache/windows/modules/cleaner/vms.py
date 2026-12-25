@@ -88,7 +88,7 @@ class VBox:
         last = 0.0
         try:
             last = dt.datetime.strptime(info.get("VMStateChangeTime", "")[:19], "%Y-%m-%dT%H:%M:%S") \
-                .replace(tzinfo=dt.timezone.utc).timestamp()
+                .replace(tzinfo=dt.UTC).timestamp()
         except ValueError:
             pass
         if not last:
@@ -171,7 +171,7 @@ def detect(ctx) -> list:
         newest = vms[0]
         for i, vm in enumerate(vms):
             if len(vms) > 1 and i > 0:
-                level = "rec"
+                level = "opt"
                 note = t("vm.note_dup", n=len(vms), fam=fam, keep=newest["name"],
                          keep_ago=ago(newest["last"]), ago=ago(vm["last"]))
             else:
@@ -200,7 +200,7 @@ def detect(ctx) -> list:
         elif time.time() - bf.mtime < 7 * DAY:
             level, why = "opt", t("vm.orphan_recent")
         else:
-            level, why = "rec", t("vm.orphan_unused", ago=ago(bf.mtime))
+            level, why = "opt", t("vm.orphan_unused", ago=ago(bf.mtime))
         title = t("vm.orphan_folder", name=folder.name) if whole else t("vm.orphan_disk", name=Path(p).name)
         items.append(Item("vm", title, ctx.size(target), level, f"{why} · {target}",
                           partial(del_paths, [target]), order=20))

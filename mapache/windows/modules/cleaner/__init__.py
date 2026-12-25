@@ -6,7 +6,7 @@ from ...core.log import Log, new_log_path
 from ...core.paths import MB, SYSROOT
 from ...i18n import t
 from ...ui import selector
-from ...ui.console import B, GRN, GRY, R, RED, YEL, CYN, hs, section, size_col, term_width
+from ...ui.console import CYN, GRN, GRY, RED, YEL, B, R, hs, section, size_col, term_width
 from . import apps, caches, downloads, dups, system, vms
 
 GROUPS = ["safe", "vm", "dup", "apps", "dl", "sys"]

@@ -1,79 +1,78 @@
 <p align="center">
-  <img src="assets/branding/logo.svg" width="140" alt="Mapache">
+  <img src="assets/branding/logo.svg" width="130" alt="Logo de Mapache">
 </p>
 <h1 align="center">Mapache</h1>
-<p align="center">Limpia, audita y protege tu Windows</p>
-<p align="center"><a href="README.md">English</a></p>
+<p align="center"><b>Libera espacio, mira qué llena tu disco, quita programas sin dejar restos y revisa tu seguridad.</b><br>
+Una sola herramienta de terminal para Windows y Linux. Sin dependencias de terceros.</p>
 
-Mapache es una herramienta de terminal para Windows que libera espacio, desinstala programas junto con
-sus restos, audita la seguridad del sistema y aplica ajustes de hardening, privacidad y rendimiento que
-se pueden deshacer. Está escrita en Python puro, sin dependencias de terceros.
+<p align="center">
+  <a href="https://github.com/nytrek/mapache/actions/workflows/tests.yml"><img src="https://github.com/nytrek/mapache/actions/workflows/tests.yml/badge.svg" alt="pruebas"></a>
+  <a href="https://github.com/nytrek/mapache/releases/latest"><img src="https://img.shields.io/github/v/release/nytrek/mapache?color=22C990" alt="última versión"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3A4250" alt="Windows 10 y 11">
+  <img src="https://img.shields.io/badge/Linux-Arch%20primero-3A4250" alt="Linux, Arch primero">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-3A4250" alt="licencia MIT"></a>
+</p>
+<p align="center">
+  <a href="#instalar">Instalar</a> · <a href="#qué-hace">Qué hace</a> · <a href="#seguridad">Seguridad</a> ·
+  <a href="#cómo-funciona">Cómo funciona</a> · <a href="README.md">English</a>
+</p>
 
-## Funciones
+<p align="center"><img src="assets/demo/clean.es.gif" width="800" alt="Liberando 10 GB de cachés en Linux en tres pasos"></p>
+<p align="center"><sub>Grabado en Linux con un usuario de demostración y archivos inventados.</sub></p>
 
-- **Liberar espacio**: cachés, temporales, archivos duplicados, VMs de VirtualBox repetidas y descargas
-  grandes, eliminados con la herramienta correcta (VBoxManage, desinstaladores oficiales, DISM).
-- **Analizar disco**: qué ocupa espacio: árbol de carpetas, juegos, tipos de archivo y archivos más grandes.
-- **Programas**: apps Win32 y de la Store con tamaño medido y último uso (UserAssist y Prefetch),
-  desinstalador oficial en silencio cuando se puede y búsqueda de restos (carpetas, claves del registro,
-  servicios, tareas, entradas de inicio, accesos directos, reglas de firewall) con respaldo `.reg`.
-- **Auditoría de seguridad**: 48 comprobaciones de solo lectura (BitLocker, Secure Boot, Defender, ASR,
-  firewall, SMB, LLMNR/NetBIOS, protección de credenciales, artefactos de memoria, persistencia e
-  indicios de infostealers) con puntaje y reporte.
-- **Hardening**: ajustes de seguridad en tres niveles (básico, avanzado, paranoico), cada uno con su
-  riesgo y lo que puede romper.
-- **Privacidad**: telemetría de Windows, ID de publicidad, historial de actividad, anuncios del menú
-  Inicio, Recall y políticas para Chrome, Edge, Brave y Firefox.
-- **Optimización**: programas de inicio (el mismo mecanismo que el Administrador de tareas), tareas
-  programadas de terceros y plan de energía. Sin limpiadores de registro, "liberadores de RAM" ni
-  desactivar servicios a ciegas.
+## Por qué Mapache
 
-Hardening, Privacidad y Optimización comparten un motor: antes de aplicar, Mapache crea un punto de
-restauración y guarda el valor anterior de cada ajuste, y **Deshacer** los restaura exactamente.
+- **Tú decides.** Explica cada cosa, enseña la lista exacta y espera a que confirmes.
+- **Puedes practicar.** Con `--simulate` recorres todo sin cambiar nada.
+- **Usa la herramienta correcta.** `pacman`, `paccache` y `journalctl` en Linux; desinstaladores oficiales, DISM y
+  VBoxManage en Windows.
+- **Es rápido.** Un escáner en Rust lee el disco. En el PC Linux del autor, 1,5 millones de archivos tardan de 1 a 4
+  segundos.
+- **Es privado.** Sin cuentas ni telemetría.
 
-## Capturas
+## Instalar
 
-<p align="center"><img src="assets/screenshots/menu.png" width="720" alt="Menú principal"></p>
+### Linux
 
-Ajustes de hardening agrupados por nivel, cada uno con su riesgo y lo que puede romper:
+Necesitas Python 3.12+ y `make`. Descarga el archivo (x86_64) de la
+[última versión](https://github.com/nytrek/mapache/releases/latest); ya incluye el escáner:
 
-<p align="center"><img src="assets/screenshots/hardening.png" width="720" alt="Selector de hardening"></p>
+```bash
+tar xzf mapache-linux-x86_64.tar.gz
+cd mapache-linux-x86_64
+sudo make install
+mapache
+```
 
-Puntaje de la auditoría de seguridad:
+<details><summary>Compilarlo desde el código</summary>
 
-<p align="center"><img src="assets/screenshots/audit-score.png" width="720" alt="Puntaje de la auditoría"></p>
+También necesitas Rust (en Arch: `sudo pacman -S --needed rust make`).
 
-Guías de privacidad, incluido lo que una herramienta de Windows no puede hacer contra el fingerprinting:
+```bash
+git clone https://github.com/nytrek/mapache
+cd mapache
+make                 # compila el escáner, sin sudo
+sudo make install    # instala en /usr/local
+```
+</details>
 
-<p align="center"><img src="assets/screenshots/privacy-guides.png" width="720" alt="Guías de privacidad"></p>
+Para quitarlo, ejecuta `sudo make uninstall` en la misma carpeta.
 
-## Seguridad
+### Windows
 
-- `--simulate` muestra lo que haría sin cambiar nada.
-- No se borra nada sin selección explícita y una confirmación escrita.
-- Las claves del registro y las tareas programadas se exportan antes de eliminarlas.
-- Nunca desactiva Microsoft Defender.
-- Los datos variables nunca se interpolan en comandos de PowerShell; se pasan por variables de entorno.
+Descarga `mapache.exe` de la [última versión](https://github.com/nytrek/mapache/releases/latest) y ábrelo. No necesitas
+Python.
 
-Ninguna herramienta de configuración protege de un ataque dirigido por un adversario con muchos recursos.
-Mapache apunta a los casos comunes: robo o pérdida del equipo, malware común, ataques en redes
-compartidas y datos sensibles que quedan en el disco.
-
-## Instalación
-
-**Ejecutable (sin Python).** Descarga `mapache.exe` de la
-[última versión](https://github.com/nytrek/mapache/releases/latest) y ábrelo. Verifica la descarga
-contra el `SHA256SUMS.txt` publicado:
+El archivo no está firmado, así que SmartScreen o tu antivirus pueden avisarte. GitHub Actions lo compila desde este
+repositorio; compara su hash con el de `SHA256SUMS.txt` en la misma versión:
 
 ```powershell
 Get-FileHash mapache.exe
 ```
 
-Al ser una herramienta de seguridad que pide permisos de administrador y toca el registro, el ejecutable
-no está firmado, así que SmartScreen de Windows y algún antivirus pueden avisar. El código se compila en
-GitHub Actions y la versión publica el SHA-256 de cada archivo para que compruebes lo que descargaste.
+<details><summary>Ejecutarlo desde el código</summary>
 
-**Desde el código (cualquier sistema con Python 3.12+).**
+Con Python 3.12+:
 
 ```powershell
 git clone https://github.com/nytrek/mapache
@@ -81,56 +80,104 @@ cd mapache
 python -m mapache
 ```
 
-O instálalo como comando con pip (sigue sin dependencias):
+También puedes hacer doble clic en `Mapache.bat`. Sin el escáner en Rust usa uno más lento en Python.
+</details>
 
-```powershell
-pip install git+https://github.com/nytrek/mapache
-mapache
+## Qué hace
+
+| | Linux | Windows |
+|---|:---:|:---:|
+| **Liberar espacio**: cachés, basura, duplicados, descargas grandes | ✓ | ✓ |
+| **Analizar disco**: carpetas, tipos de archivo, juegos, archivos más grandes | ✓ | ✓ |
+| **Explorar carpetas** por tamaño y mandar cosas a la papelera | ✓ | — |
+| **Programas**: desinstalar y limpiar lo que dejan | ✓ | ✓ |
+| **Auditoría de seguridad**, solo lectura | ✓ | ✓ |
+| **Hardening**, reversible | previsto | ✓ |
+| **Privacidad**: telemetría, anuncios y políticas del navegador | previsto | ✓ |
+| **Optimización**: inicio, tareas y plan de energía | previsto | ✓ |
+
+En Linux, analizar, explorar y limpiar cachés no depende de la distro. Los paquetes y la limpieza del sistema están
+hechos para **Arch y sus derivadas** (pacman), además de Flatpak. La interfaz de Linux es más nueva y a pantalla
+completa; la de Windows es más sencilla por ahora.
+
+### Mira qué llena tu disco
+
+<p align="center"><img src="assets/demo/disk.es.gif" width="800" alt="Informe de disco y explorador de carpetas en Linux"></p>
+
+### Quita programas sin dejar restos
+
+<p align="center"><img src="assets/demo/programs.es.gif" width="800" alt="Elegir un programa y revisar qué se va a quitar"></p>
+
+- **Linux:** apps de pacman, AUR y Flatpak, paquetes huérfanos y la configuración de programas que ya quitaste. Los
+  paquetes críticos (kernel, arranque, escritorio, red) no se ofrecen.
+- **Windows:** programas de escritorio y de la Store, con su tamaño real y último uso. Después busca carpetas, claves del
+  registro, servicios, tareas y reglas de firewall que hayan quedado, y respalda el registro y las tareas antes de borrar.
+
+### Protege Windows, y deshazlo si cambias de idea
+
+<p align="center"><img src="assets/screenshots/hardening.png" width="760" alt="Ajustes de hardening de Windows por nivel"></p>
+
+La auditoría hace 48 comprobaciones y te da un puntaje. Hardening, Privacidad y Optimización muestran el riesgo de cada
+ajuste y qué puede romper, y guardan su valor anterior para que **Deshacer** lo restaure. Antes de aplicar nada, Mapache
+le pide a Windows un punto de restauración.
+
+## Usar
+
+Ejecuta `mapache` para ver el menú, o ve directo a una tarea:
+
+```bash
+mapache clean            # liberar espacio
+mapache disk             # qué ocupa tu disco
+mapache programs         # desinstalar programas
+mapache audit            # auditoría de seguridad
+mapache --simulate       # practicar: no cambia nada
+mapache --lang es        # interfaz en español
 ```
 
-El escáner NTFS rápido es un binario de Rust aparte; si no está, el código usa el escáner de Python, así
-que Mapache funciona igual.
+| Solo en Linux | Solo en Windows |
+|---|---|
+| `mapache explore`: recorrer carpetas por tamaño | `mapache harden`: ajustes de seguridad |
+| `mapache disk --all`: todo el sistema | `mapache privacy`: telemetría y navegadores |
+| `mapache disk --path DIR`: una carpeta | `mapache optimize`: inicio y energía |
 
-## Uso
+En Linux, pulsa `?` en las pantallas principales para ver qué hacen y sus teclas.
 
-Requiere Windows 10 u 11 y Python 3 (probado en 3.14). Algunas funciones necesitan permisos de
-administrador; Mapache ofrece reabrirse elevado.
+## Seguridad
 
-```powershell
-python -m mapache                 # menú principal
-python -m mapache clean           # liberar espacio
-python -m mapache disk            # analizar disco
-python -m mapache programs        # desinstalador
-python -m mapache audit           # auditoría de seguridad
-python -m mapache harden          # hardening
-python -m mapache privacy         # privacidad
-python -m mapache optimize        # optimización
-python -m mapache --simulate      # simulación
-python -m mapache --lang en       # interfaz en inglés
-```
+- No se borra ni cambia nada hasta que lo eliges y lo confirmas.
+- Tus archivos (descargas, duplicados, máquinas virtuales, papelera) nunca vienen marcados.
+- **Limpiar es permanente.** En Linux, el explorador y los restos de programas usan la papelera, así que puedes
+  recuperarlos.
+- En Linux, `sudo` se usa solo para tareas del sistema. Mapache trata tus archivos con tu usuario, no sigue enlaces
+  simbólicos y no borra dentro de otros discos montados.
+- En Windows, nunca desactiva Microsoft Defender.
 
-O doble clic en `Mapache.bat`. La configuración, los registros, los respaldos y los reportes se guardan
-en `%APPDATA%\Mapache\`.
+La auditoría revisa la configuración habitual: no es un antivirus, y ninguna herramienta sustituye a tus copias de
+seguridad. Para reportar una vulnerabilidad, mira [SECURITY.md](SECURITY.md).
 
-## Hoja de ruta
+## Cómo funciona
 
-- [x] Limpiador, analizador de disco, desinstalador, auditoría, hardening, privacidad y optimización
-- [x] Escáner más rápido en Rust (lectura directa de la MFT de NTFS, ~5x más rápido)
-- [ ] Interfaz gráfica
+| Parte | Linux | Windows |
+|---|---|---|
+| Escáner (Rust, sin dependencias) | recorrido de carpetas en paralelo, sin `unsafe` | lee directamente la tabla de archivos de NTFS |
+| Interfaz y lógica (Python, biblioteca estándar) | `mapache/linux` | `mapache/windows` |
+| Configuración y registros | `~/.config/mapache`, `~/.local/state/mapache` | `%APPDATA%\Mapache` |
 
-## Reportar vulnerabilidades
+Si falta el escáner en Rust o no puede leer el disco, lo sustituye uno más lento en Python, y el informe dice cuál se
+usó. En Windows, el escáner rápido necesita permisos de administrador.
 
-Consulta [SECURITY.md](SECURITY.md).
+## Próximos pasos
+
+- [x] Un solo proyecto para Windows y Linux
+- [ ] Hardening, privacidad y optimización en Linux
+- [ ] Paquetes de Debian/Ubuntu (apt) y Fedora (dnf)
+- [ ] La interfaz a pantalla completa en Windows
 
 ## Contribuir
 
-[CONTRIBUTING.md](CONTRIBUTING.md) describe la arquitectura y cómo añadir un detector, una comprobación,
-un ajuste o un idioma.
+Se agradecen errores, ideas y traducciones: abre un [issue](https://github.com/nytrek/mapache/issues) o lee
+[CONTRIBUTING.md](CONTRIBUTING.md) para ver cómo está organizado el código.
 
 ## Licencia
 
 [MIT](LICENSE)
-
-## Agradecimientos
-
-Built with the help of Claude Code.

@@ -11,7 +11,7 @@ import time
 from collections import defaultdict
 
 from ..i18n import t
-from ..ui.console import B, COLOR, CYN, GRY, R, hs
+from ..ui.console import COLOR, CYN, GRY, B, R, hs
 from .fs import disp, ikey, lp
 from .model import BigFile
 from .paths import CLOUD_ATTRS, FILE_ATTRIBUTE_REPARSE_POINT, MB, SKIP_TAGS

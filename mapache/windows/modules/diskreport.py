@@ -6,8 +6,23 @@ from ..core.fs import disp, is_under
 from ..core.paths import GB, MB, PD, USERS
 from ..core.scan import mft_exe
 from ..i18n import t
-from ..ui.console import (B, BLU, CYN, GRN, GRY, MAG, R, RED, YEL, bar, hs, section, size_col,
-                          term_width, trunc)
+from ..ui.console import (
+    BLU,
+    CYN,
+    GRN,
+    GRY,
+    MAG,
+    RED,
+    YEL,
+    B,
+    R,
+    bar,
+    hs,
+    section,
+    size_col,
+    term_width,
+    trunc,
+)
 
 
 def _base(p) -> str:

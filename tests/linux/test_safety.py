@@ -7,12 +7,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mapache.core import elevate, fs, log, mounts, paths, trash
-from mapache.core.ctx import Ctx
-from mapache.core.model import BigFile, Item
-from mapache.modules import diskreport
-from mapache.modules.cleaner import dups
-from mapache.ui import console
+from mapache.linux.core import elevate, fs, log, mounts, paths, trash
+from mapache.linux.core.ctx import Ctx
+from mapache.linux.core.model import BigFile, Item
+from mapache.linux.modules import diskreport
+from mapache.linux.modules.cleaner import dups
+from mapache.linux.ui import console
 
 
 class Base(unittest.TestCase):

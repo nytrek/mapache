@@ -2,7 +2,7 @@
 import time
 
 from ...i18n import t
-from ...ui.console import B, GRN, GRY, R, is_yes
+from ...ui.console import GRN, GRY, B, R, is_yes
 from .checks import run_all
 from .facts import Facts
 from .report import export, render
@@ -24,7 +24,8 @@ def run(ctx):
         txt, js = export(results, ctx.admin, lines)
         print(f"  {GRN}{t('audit.exported')}{R}\n  {GRY}{txt}\n  {js}{R}")
     # offer Hardening for findings that have a reversible fix
-    from ..harden import fixable, run as harden_run
+    from ..harden import fixable
+    from ..harden import run as harden_run
     ids = sorted(set(fixable(results)))
     if ids:
         print(f"\n  {B}{t('audit.can_fix', n=len(ids))}{R}")

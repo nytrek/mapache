@@ -1,6 +1,6 @@
 """Compare the Rust MFT scanner with the Python scanner on the same drive (run as administrator).
 
-    python scanner/compare.py [drive]
+    python scanner/windows/compare.py [drive]
 
 Prints timings, totals and the folders whose sizes differ the most.
 """
@@ -10,17 +10,17 @@ import subprocess
 import sys
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
-from mapache.core.fs import disp  # noqa: E402
-from mapache.core.scan import DriveScan  # noqa: E402
+from mapache.windows.core.fs import disp  # noqa: E402
+from mapache.windows.core.scan import DriveScan  # noqa: E402
 
 GB = 1 << 30
 
 
 def rust_scan(drive):
-    exe = os.path.join(ROOT, "scanner", "target", "release", "mapache-scan.exe")
+    exe = os.path.join(ROOT, "scanner", "windows", "target", "release", "mapache-scan.exe")
     t0 = time.perf_counter()
     r = subprocess.run([exe, drive], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:

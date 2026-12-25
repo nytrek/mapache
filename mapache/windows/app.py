@@ -5,11 +5,11 @@ import sys
 
 from . import APP_NAME, __version__, config, i18n
 from .core.ctx import Ctx
-from .core.elevate import is_admin, relaunch_admin
+from .core.elevate import is_admin, leave_current_dir, relaunch_admin
 from .i18n import t
 from .modules import audit, cleaner, diskreport, harden, optimize, privacy, programs
 from .ui import selector
-from .ui.console import GRN, GRY, R, YEL, is_yes, pause
+from .ui.console import GRN, GRY, YEL, R, is_yes, pause
 
 MODULES = {
     "clean": cleaner.run,
@@ -69,12 +69,14 @@ def main(argv=None):
     ap.add_argument("--lang", choices=sorted(i18n.LANGS), help="es | en")
     ap.add_argument("--simulate", "--simular", dest="simulate", action="store_true",
                     help="dry run: show what would happen without changing anything")
+    ap.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     ap.add_argument("--elevated", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
     i18n.set_lang(args.lang or config.load().get("lang") or i18n.detect_lang())
     if os.name != "nt":
         sys.exit(t("app.windows_only"))
+    leave_current_dir()
 
     admin = is_admin()
     if not admin and not args.elevated:

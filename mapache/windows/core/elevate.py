@@ -15,6 +15,17 @@ def is_admin() -> bool:
         return False
 
 
+def leave_current_dir():
+    """Windows looks for programs in the current folder first: move to System32 so nothing planted there runs."""
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.kernel32.GetSystemDirectoryW(buf, 260):
+            os.chdir(buf.value)
+    except (AttributeError, OSError):
+        pass
+
+
 def exe_target() -> str:
     """The real executable to relaunch. A Nuitka onefile unpacks to a temp copy, so sys.executable
     points there; NUITKA_ONEFILE_BINARY holds the path the user actually launched."""

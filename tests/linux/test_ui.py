@@ -8,14 +8,14 @@ from functools import partial
 from pathlib import Path
 from unittest import mock
 
-from mapache import app, config, i18n
-from mapache.core import fs, log, scan, trash
-from mapache.core.ctx import Ctx
-from mapache.core.model import Item
-from mapache.i18n import t
-from mapache.modules import cleaner, programs
-from mapache.modules.cleaner import dups
-from mapache.ui import console, explorer, screen, selector
+from mapache.linux import app, config, i18n
+from mapache.linux.core import fs, log, scan, trash
+from mapache.linux.core.ctx import Ctx
+from mapache.linux.core.model import Item
+from mapache.linux.i18n import t
+from mapache.linux.modules import cleaner, programs
+from mapache.linux.modules.cleaner import dups
+from mapache.linux.ui import console, explorer, screen, selector
 
 
 class Flow(unittest.TestCase):
@@ -207,6 +207,20 @@ class Guidance(Flow):
         self.keys = ["q"]
         screen.view("x", ["▌ a", *["line"] * 60, "▌ b"])
         self.assertIn("Tab", self.text())
+
+    def test_tab_moves_from_the_first_section(self):
+        self.keys = ["tab", "q"]
+        screen.view("x", ["", "▌ a", *["line"] * 60, "▌ b", *["end"] * 60])
+        body = self.text().rsplit("▌ b", 1)
+        self.assertEqual(len(body), 2, "Tab did not reach the second section")
+
+    def test_freed_space_is_measured_after_a_sync(self):
+        order = []
+        disk = {"src": "/dev/x", "free": 5}
+        with mock.patch("os.sync", lambda: order.append("sync")), \
+                mock.patch.object(cleaner.mounts, "disk_of", lambda p: order.append("read") or disk):
+            self.assertEqual(cleaner._free_space(sync=True), 5)  # one disk counts once
+        self.assertEqual(order[0], "sync")
 
     def test_every_screen_has_help_in_every_language(self):
         for lang in i18n.LANGS:

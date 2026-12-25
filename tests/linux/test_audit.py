@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mapache import i18n
-from mapache.modules import audit
+from mapache.linux import i18n
+from mapache.linux.modules import audit
 
 
 def keys(found):

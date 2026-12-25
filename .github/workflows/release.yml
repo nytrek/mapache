@@ -1,14 +1,17 @@
 name: release
 
+# Tags publish a release. Pull requests that touch the packaging only build it.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "packaging/**", "scanner/**", "Makefile", "mapache/app.py"]
 
 permissions:
-  contents: write  # needed to create the GitHub Release
+  contents: read
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -19,13 +22,13 @@ jobs:
           python-version: "3.13"
 
       - name: Build the Rust scanner
-        working-directory: scanner
-        run: cargo build --release
+        working-directory: scanner/windows
+        run: cargo build --release --locked
 
       - name: Bundle the scanner into the package
         run: |
-          New-Item -ItemType Directory -Force mapache/bin | Out-Null
-          Copy-Item scanner/target/release/mapache-scan.exe mapache/bin/
+          New-Item -ItemType Directory -Force mapache/windows/bin | Out-Null
+          Copy-Item scanner/windows/target/release/mapache-scan.exe mapache/windows/bin/
 
       # --windows-uac-admin embeds a requireAdministrator manifest: Windows prompts for UAC at
       # launch. ShellExecute "runas" relaunch works from the Python source but not from the onefile
@@ -35,18 +38,80 @@ jobs:
           python -m pip install --upgrade pip
           pip install nuitka
           python -m nuitka --onefile --assume-yes-for-downloads `
-            --include-package=mapache --include-package-data=mapache `
-            --include-data-files=mapache/bin/mapache-scan.exe=mapache/bin/mapache-scan.exe `
+            --include-package=mapache.windows --include-package-data=mapache.windows `
+            --nofollow-import-to=mapache.linux `
+            --include-data-files=mapache/windows/bin/mapache-scan.exe=mapache/windows/bin/mapache-scan.exe `
             --windows-uac-admin `
             --windows-icon-from-ico=assets/branding/mapache.ico `
             --output-filename=mapache.exe --output-dir=dist `
             packaging/mapache_main.py
 
-      - name: Checksums
-        working-directory: dist
-        run: Get-FileHash mapache.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  mapache.exe" } | Out-File -Encoding ascii SHA256SUMS.txt
+      - name: Start the executable
+        run: |
+          $out = & dist/mapache.exe --version | Out-String
+          Write-Host $out
+          if ($out -notmatch "Mapache \d") { exit 1 }
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: windows
+          path: dist/mapache.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Static binary: works on any x86_64 distro.
+      - name: Build the Rust scanner
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release --locked --target x86_64-unknown-linux-musl --manifest-path scanner/linux/Cargo.toml
+
+      - name: Pack
+        run: |
+          d=dist/mapache-linux-x86_64
+          mkdir -p $d/mapache
+          cp Makefile LICENSE README.md README.es.md $d/
+          cp mapache/*.py $d/mapache/
+          cp -r mapache/linux $d/mapache/
+          install -Dm755 scanner/linux/target/x86_64-unknown-linux-musl/release/mapache-scan $d/mapache/linux/bin/mapache-scan
+          tar -C dist --owner=0 --group=0 -czf dist/mapache-linux-x86_64.tar.gz mapache-linux-x86_64
+
+      - name: Install from the archive
+        run: |
+          mkdir "$RUNNER_TEMP/x" && tar -C "$RUNNER_TEMP/x" -xzf dist/mapache-linux-x86_64.tar.gz
+          cd "$RUNNER_TEMP/x/mapache-linux-x86_64"
+          sudo make install
+          cd / && mapache --version
+          mapache disk --path /usr/share --lang en < /dev/null | grep "Rust"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: linux
+          path: dist/mapache-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # needed to create the GitHub Release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish the release
+        working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$env:GITHUB_REF_NAME" dist/mapache.exe dist/SHA256SUMS.txt --title "Mapache $env:GITHUB_REF_NAME" --generate-notes
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum mapache.exe mapache-linux-x86_64.tar.gz > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" mapache.exe mapache-linux-x86_64.tar.gz SHA256SUMS.txt \
+            --title "Mapache $GITHUB_REF_NAME" --generate-notes
