@@ -160,6 +160,24 @@ def steam(col: Collector):
 
 # --- node_modules ---
 
+def _last_change(proj, depth: int = 3) -> float:
+    """Newest date in a project, without node_modules. Editing a file does not change its parent folder's date."""
+    last = 0.0
+    try:
+        for e in os.scandir(proj):
+            if e.name.lower() == "node_modules":
+                continue
+            try:
+                last = max(last, e.stat(follow_symlinks=False).st_mtime)
+                if depth > 1 and e.is_dir(follow_symlinks=False):
+                    last = max(last, _last_change(e.path, depth - 1))
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return last
+
+
 def node_modules_items(ctx) -> list:
     if not ctx.scan:
         return []
@@ -169,15 +187,8 @@ def node_modules_items(ctx) -> list:
         # Only user projects, not node_modules nested inside tools or packages.
         if not is_under(proj, HOME) or in_tool_dir(proj) or not exists(proj / "package.json"):
             continue
-        last = 0.0
-        try:
-            for e in os.scandir(proj):
-                if e.name != "node_modules":
-                    try:
-                        last = max(last, e.stat(follow_symlinks=False).st_mtime)
-                    except OSError:
-                        pass
-        except OSError:
+        last = _last_change(proj)
+        if not last:
             continue
         if time.time() - last > 90 * DAY:
             stale.append((nm, proj))

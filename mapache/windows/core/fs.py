@@ -188,6 +188,9 @@ def _holds_mapache(path: str) -> bool:
 
 def clear_contents(p, log, keep=()) -> bool:
     s = lp(p)
+    if os.path.islink(s) or os.path.isjunction(s):  # its contents live somewhere else
+        log(t("fs.is_link", path=disp(p)), YEL)
+        return False
     if not os.path.isdir(s):
         return rm(p, log) if os.path.lexists(s) else True
     try:

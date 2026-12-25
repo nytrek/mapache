@@ -8,6 +8,7 @@ from ...core.fs import del_files_clean_parent, disp, in_tool_dir, is_under, lp
 from ...core.model import Item
 from ...core.paths import MB, USERS, VM_EXT
 from ...i18n import t
+from ...ui.console import YEL
 
 # Identical executables and libraries are often intentional (launchers, portable apps):
 # the note says so.
@@ -67,6 +68,31 @@ def find_duplicates(files: list) -> list:
     return groups
 
 
+def _same_file(a, b) -> bool:
+    """Two names of one file (hard links): deleting one frees nothing."""
+    try:
+        return os.path.samefile(lp(a.path), lp(b.path))
+    except OSError:
+        return True
+
+
+def _unchanged(b) -> bool:
+    try:
+        st = os.stat(lp(b.path))
+    except OSError:
+        return False
+    return st.st_size == b.size and abs(st.st_mtime - b.mtime) < 2  # the MFT scanner rounds to seconds
+
+
+def _delete_copies(keep, copies: list, log):
+    """Delete the copies only while they, and the one that stays, are still what was compared."""
+    for b in copies:
+        if _unchanged(keep) and _unchanged(b):
+            del_files_clean_parent([disp(b.path)], log)
+        else:
+            log(t("dup.changed", path=disp(b.path)), YEL)
+
+
 def detect(ctx) -> list:
     if not ctx.scan:
         return []
@@ -78,12 +104,15 @@ def detect(ctx) -> list:
     items = []
     for g in find_duplicates(cands):
         keep = min(g, key=lambda b: (b.ctime, len(b.path)))
-        dele = [disp(b.path) for b in g if b is not keep]
-        level, note = "opt", t("dup.note", n=len(g), keep=disp(keep.path), dele="; ".join(dele))
+        copies = [b for b in g if b is not keep and not _same_file(b, keep)]
+        if not copies:
+            continue
+        dele = [disp(b.path) for b in copies]
+        level, note = "opt", t("dup.note", n=len(copies) + 1, keep=disp(keep.path), dele="; ".join(dele))
         if os.path.splitext(keep.path)[1].lower() in PROGRAM_EXT:
             note += " · " + t("dup.program")
         items.append(Item("dup", t("dup.title", name=Path(disp(keep.path)).name), keep.size * len(dele), level,
-                          note, partial(del_files_clean_parent, dele), order=30))
+                          note, partial(_delete_copies, keep, copies), order=30))
         for d in dele:
             ctx.claim(d)
         ctx.claim(keep.path)  # the kept copy must not be offered elsewhere

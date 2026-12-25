@@ -2,8 +2,6 @@
 import ctypes
 import os
 import re
-import shutil
-import sys
 import time
 from functools import partial
 from pathlib import Path
@@ -11,7 +9,7 @@ from pathlib import Path
 from ...core.fs import clear_contents, clear_paths, del_paths, disp, exists, in_tool_dir, is_under, lp
 from ...core.model import Item
 from ...core.paths import DAY, HOME, LOCAL, PD, PF86, ROAMING, SD, TEMP, USERS, WIN
-from ...core.proc import ensure_closed, run_cmd
+from ...core.proc import ensure_closed
 from ...core.winreg_util import reg_get, winreg
 from ...i18n import t
 from ...ui.console import GRN, GRY, YEL
@@ -58,17 +56,6 @@ def empty_recycle(admin: bool, log):
 
 
 # --- Tool caches ---
-
-def clean_pip(paths, log):
-    run_cmd([sys.executable, "-m", "pip", "cache", "purge"], log)
-    clear_paths(paths, log)
-
-
-def clean_npm(paths, log):
-    if shutil.which("npm"):
-        run_cmd(["cmd", "/c", "npm", "cache", "clean", "--force"], log)
-    clear_paths(paths, log)
-
 
 def clean_closed(exes, label, paths, log):
     if ensure_closed(exes, label, log):
@@ -140,6 +127,24 @@ def steam_items(ctx) -> list:
 
 # --- node_modules ---
 
+def _last_change(proj, depth: int = 3) -> float:
+    """Newest date in a project, without node_modules. Editing a file does not change its parent folder's date."""
+    last = 0.0
+    try:
+        for e in os.scandir(proj):
+            if e.name.lower() == "node_modules":
+                continue
+            try:
+                last = max(last, e.stat(follow_symlinks=False).st_mtime)
+                if depth > 1 and e.is_dir(follow_symlinks=False) and not e.is_junction():
+                    last = max(last, _last_change(e.path, depth - 1))
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return last
+
+
 def node_modules_items(ctx) -> list:
     if not ctx.scan:
         return []
@@ -150,15 +155,8 @@ def node_modules_items(ctx) -> list:
         # are part of those programs.
         if not is_under(proj, USERS) or in_tool_dir(proj) or not exists(proj / "package.json"):
             continue
-        last = 0.0
-        try:
-            for e in os.scandir(lp(proj)):
-                if e.name.lower() != "node_modules":
-                    try:
-                        last = max(last, e.stat(follow_symlinks=False).st_mtime)
-                    except OSError:
-                        pass
-        except OSError:
+        last = _last_change(lp(proj))
+        if not last:
             continue
         if time.time() - last > 90 * DAY:
             stale.append((disp(nm), proj))
@@ -176,9 +174,9 @@ def detect(ctx) -> list:
     items += cache_item(ctx, G, t("cache.recycle"), recycle_dirs(), "opt", t("cache.recycle_note"),
                         action=partial(empty_recycle, ctx.admin), order=99)
     pip = [LOCAL / "pip" / "Cache"]
-    items += cache_item(ctx, G, t("cache.pip"), pip, "rec", t("cache.pip_note"), action=partial(clean_pip, pip))
+    items += cache_item(ctx, G, t("cache.pip"), pip, "rec", t("cache.pip_note"))
     npm = [LOCAL / "npm-cache", ROAMING / "npm-cache"]
-    items += cache_item(ctx, G, t("cache.npm"), npm, "rec", t("cache.npm_note"), action=partial(clean_npm, npm))
+    items += cache_item(ctx, G, t("cache.npm"), npm, "rec", t("cache.npm_note"))
     items += cache_item(ctx, G, t("cache.shaders"),
                         [LOCAL / "NVIDIA" / "DXCache", LOCAL / "NVIDIA" / "GLCache", LOCAL / "D3DSCache"],
                         "rec", t("cache.shaders_note"))

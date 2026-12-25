@@ -54,6 +54,14 @@ udp UNCONN 0 0 224.0.0.251:5353 0.0.0.0:* users:(("brave",pid=1,fd=3))
         self.assertFalse(audit.filters_input("chain input { type filter hook input priority 0; policy accept; }"))
         self.assertTrue(audit.filters_input("chain input { type filter hook input priority 0; policy drop; }"))
 
+    def test_only_rules_for_incoming_traffic_count(self):
+        base = "table ip filter {\n\tchain INPUT {\n\t\ttype filter hook input priority 0; policy accept;\n\t\tjump MINE\n\t}\n"
+        forward = "\tchain FORWARD {\n\t\ttype filter hook forward priority 0; policy drop;\n\t}\n"
+        self.assertFalse(audit.filters_input(base + "\tchain MINE {\n\t\tudp dport 53 accept\n\t}\n" + forward + "}\n"))
+        self.assertTrue(audit.filters_input(base + "\tchain MINE {\n\t\tcounter drop\n\t}\n" + forward + "}\n"))
+        sets = "\tchain MINE {\n\t\ttcp dport { 22, 80 } accept\n\t\treject\n\t}\n"
+        self.assertTrue(audit.filters_input(base + sets + "}\n"))
+
 
 class Honesty(unittest.TestCase):
     def test_nothing_readable_is_never_fine(self):

@@ -86,7 +86,18 @@ def firewall(admin: bool) -> list:
 
 def filters_input(rules: str) -> bool:
     """Whether an nftables ruleset drops or rejects something that comes in."""
-    return "hook input" in rules and re.search(r"policy drop|\bdrop\b|\breject\b", rules) is not None
+    for table in re.split(r"^table ", rules, flags=re.M):
+        chains = dict(re.findall(r"chain (\S+) \{(.*?)\}[ \t]*$", table, re.M | re.S))
+        todo, seen = [n for n, body in chains.items() if "hook input" in body], set()
+        while todo:  # only what incoming traffic goes through: other chains do not protect it
+            name = todo.pop()
+            if name in seen or name not in chains:
+                continue
+            seen.add(name)
+            if re.search(r"\bdrop\b|\breject\b", chains[name]):
+                return True
+            todo += re.findall(r"\b(?:jump|goto) ([^\s;,}]+)", chains[name])
+    return False
 
 
 def parse_ss(text: str) -> list:

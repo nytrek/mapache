@@ -53,7 +53,8 @@ def powershell(script: str, env: dict = None, timeout=120) -> subprocess.Complet
 
     Variable data is passed only through $env:MAPACHE_* variables, never interpolated into `script`.
     """
-    full = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='SilentlyContinue'; " + script
+    full = ("$env:PSModulePath = \"$PSHOME\\Modules\"; "  # the user's own modules must not run as administrator
+            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='SilentlyContinue'; ") + script
     e = dict(os.environ)
     e.update(env or {})
     return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",

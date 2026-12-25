@@ -46,6 +46,11 @@ def strip_ansi(s: str) -> str:
     return _ANSI.sub("", s)
 
 
+def safe(s) -> str:
+    """Text from the system (names, registry) without the control characters a terminal would obey."""
+    return "".join(c if c.isprintable() else "\ufffd" for c in str(s))
+
+
 def hs(n) -> str:
     if n is None or n < 0:
         return "?"
@@ -79,6 +84,7 @@ def bar(frac: float, width: int = 20, col: str = None) -> str:
 
 
 def trunc(s: str, w: int) -> str:
+    s = safe(s)
     if len(s) <= w:
         return s
     if w < 4:

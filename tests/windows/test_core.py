@@ -648,6 +648,91 @@ def test_never_deletes_the_folder_it_runs_from():
     assert own.is_dir() and not (d / "junk").exists()
 
 
+def test_undo_only_touches_known_settings():
+    from mapache.windows.modules import harden
+    from mapache.windows.modules.harden import engine
+    from mapache.windows.modules.optimize import OPTIMIZE
+    from mapache.windows.modules.optimize.actions import StartupOff
+    d, calls = _tmpdir(), []
+    run_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
+    evil = engine.RegValue("HKLM", run_key, "x", "REG_SZ", "1")
+    good = engine.RegValue("HKLM", r"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient", "EnableMulticast", "REG_DWORD", 0)
+    snap = {"changes": [{"rule": "x", "ok": True, "action": a.to_dict(),
+                         "before": {"exists": True, "type": "REG_SZ", "value": "evil.exe"}} for a in (evil, good)]}
+    old, engine.run_cmd = engine.run_cmd, lambda cmd, log, **kw: calls.append(cmd) or 0
+    log = Log(d / "u.log", dry=False)
+    try:
+        assert harden.revert_snapshot(d / "s.json", snap, log) == (1, 1)
+    finally:
+        engine.run_cmd = old
+        log.close()
+    assert len(calls) == 1 and "EnableMulticast" in calls[0], calls
+    assert not harden.is_ours(StartupOff("HKLM", run_key, "x"), OPTIMIZE)
+    approved = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+    assert harden.is_ours(StartupOff("HKCU", approved, "x"), OPTIMIZE)
+    for suite in (harden.HARDEN, OPTIMIZE):
+        for rule in suite.rules:
+            assert all(harden.is_ours(engine.from_dict(a.to_dict()), suite) for a in rule.build()), rule.id
+
+
+def test_links_are_not_emptied():
+    import subprocess
+
+    from mapache.windows.core.fs import clear_contents
+    d = _tmpdir()
+    (d / "real").mkdir()
+    (d / "real" / "keep.txt").write_text("x")
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(d / "cache"), str(d / "real")], check=True, capture_output=True)
+    else:
+        (d / "cache").symlink_to(d / "real")
+    log = Log(d / "l.log", dry=False)
+    assert not clear_contents(d / "cache", log)
+    log.close()
+    assert (d / "real" / "keep.txt").exists()
+
+
+def test_old_windows_does_not_reach_other_folders():
+    if os.name != "nt":
+        return
+    import subprocess
+
+    from mapache.windows.core.proc import powershell
+    from mapache.windows.modules.cleaner.system import del_windows_old
+    d = _tmpdir()
+    (d / "Users").mkdir()
+    (d / "Users" / "keep.txt").write_text("x")
+    (d / "Windows.old").mkdir()
+    link = str(d / "Windows.old" / "Documents and Settings")
+    subprocess.run(["cmd", "/c", "mklink", "/J", link, str(d / "Users")], check=True, capture_output=True)
+
+    def acl():
+        ps = "Get-Acl -LiteralPath $env:MAPACHE_P | Format-List Owner,Sddl"
+        return [powershell(ps, env={"MAPACHE_P": str(p)}).stdout for p in (d / "Users", d / "Users" / "keep.txt")]
+    before = acl()
+    log = Log(d / "w.log", dry=False)
+    del_windows_old(str(d / "Windows.old"), log)
+    log.close()
+    assert "Owner" in before[0], before
+    assert (d / "Users" / "keep.txt").exists(), "deleted through the junction"
+    assert acl() == before, ("permissions changed through the junction", before, acl())
+    assert not (d / "Windows.old").exists()
+
+
+def test_system_text_cannot_control_the_terminal():
+    from mapache.windows.ui.console import safe, trunc
+    assert "\x1b" not in safe("a\x1b]52;c;x\x07") and "\x1b" not in trunc("a\x1b[2Jb", 50)
+
+
+def test_system_powershell_modules_still_load():
+    if os.name != "nt":
+        return
+    from mapache.windows.core.proc import powershell
+    names = "Get-ScheduledTask,Get-NetFirewallProfile,Get-MpPreference,Get-WindowsOptionalFeature,Get-AppxPackage"
+    out = powershell(f"(Get-Command {names}).Count; $env:PSModulePath").stdout.split()
+    assert out[0] == "5" and "Users" not in "".join(out[1:]), out
+
+
 def test_leaves_the_current_folder():
     from mapache.windows.core.elevate import leave_current_dir
     old = os.getcwd()

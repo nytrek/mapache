@@ -79,10 +79,10 @@ def detect_unreal(ctx) -> list:
 
 # --- BlueStacks ---
 
-def del_bluestacks(inst: str, entry, dirs, log):
+def del_bluestacks(inst: str, entry, dirs, admin: bool, log):
     kill_by_path(inst, log)
     if entry:
-        uninstall(entry, log)
+        uninstall(entry, log, admin)
         kill_by_path(inst, log)
     for d in dirs:
         rm(d, log)
@@ -108,7 +108,7 @@ def detect_bluestacks(ctx) -> list:
         if not entry:
             note += " · " + t("bs.note_nounins")
         items.append(Item("apps", f"{name} ({inst.name})", ctx.sizes(dirs), "opt", note,
-                          partial(del_bluestacks, inst.name, entry, dirs), admin=True, order=10))
+                          partial(del_bluestacks, inst.name, entry, dirs, ctx.admin), admin=True, order=10))
     return items
 
 
@@ -138,7 +138,7 @@ def detect_avds(ctx) -> list:
             for line in ini.read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.startswith("path="):
                     cand = Path(line[5:].strip())
-                    if cand.exists():
+                    if cand.suffix.lower() == ".avd" and cand.exists():
                         avd = cand
         except OSError:
             pass
