@@ -697,6 +697,7 @@ def test_old_windows_does_not_reach_other_folders():
         return
     import subprocess
 
+    from mapache.windows.core.proc import powershell
     from mapache.windows.modules.cleaner.system import del_windows_old
     d = _tmpdir()
     (d / "Users").mkdir()
@@ -706,16 +707,15 @@ def test_old_windows_does_not_reach_other_folders():
     subprocess.run(["cmd", "/c", "mklink", "/J", link, str(d / "Users")], check=True, capture_output=True)
 
     def acl():
-        ps = "Get-Acl $env:P | Format-List Owner,Sddl"
-        return [subprocess.run(["powershell", "-NoProfile", "-Command", ps], env={**os.environ, "P": str(p)},
-                               capture_output=True, text=True).stdout for p in (d / "Users", d / "Users" / "keep.txt")]
+        ps = "Get-Acl -LiteralPath $env:MAPACHE_P | Format-List Owner,Sddl"
+        return [powershell(ps, env={"MAPACHE_P": str(p)}).stdout for p in (d / "Users", d / "Users" / "keep.txt")]
     before = acl()
     log = Log(d / "w.log", dry=False)
     del_windows_old(str(d / "Windows.old"), log)
     log.close()
-    assert "Owner" in before[0]
+    assert "Owner" in before[0], before
     assert (d / "Users" / "keep.txt").exists(), "deleted through the junction"
-    assert acl() == before, "permissions changed through the junction"
+    assert acl() == before, ("permissions changed through the junction", before, acl())
     assert not (d / "Windows.old").exists()
 
 
