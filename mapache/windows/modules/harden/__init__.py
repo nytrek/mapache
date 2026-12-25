@@ -18,6 +18,7 @@ from .engine import RegValue, from_dict
 from .rules import AUDIT_ALIASES, BY_ID, GUIDES, LEVELS, RULES
 
 CONFIRM = {"APLICAR", "APPLY"}
+STARTUP_APPROVED = "software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\"
 RISK_COL = {"low": GRN, "medium": YEL, "high": RED}
 
 
@@ -237,12 +238,37 @@ def list_snapshots(suite=HARDEN) -> list:
     return out
 
 
-def revert_snapshot(path, snap, log) -> tuple:
+def _target(a) -> tuple:
+    """What an action changes, without the value."""
+    p = a.params()
+    return (a.kind, *(str(p.get(k, "")).lower() for k in ("hive", "path", "name", "param", "guid")))
+
+
+def is_ours(a, suite=HARDEN) -> bool:
+    """Whether Mapache changes this setting. Snapshots are user files: they must not write anything else as admin."""
+    if a.kind == "startup":
+        return a.path.lower().startswith(STARTUP_APPROVED)
+    if a.kind not in ("reg", "mp", "asr", "feature"):
+        return True
+    known = set()
+    for rule in suite.rules:
+        try:
+            known |= {_target(x) for x in rule.build()}
+        except Exception:  # not readable on this machine
+            continue
+    return _target(a) in known
+
+
+def revert_snapshot(path, snap, log, suite=HARDEN) -> tuple:
     ok = bad = 0
     for c in reversed(snap.get("changes", [])):
         if not c.get("ok") or c.get("reverted"):
             continue
         a = from_dict(c["action"])
+        if not is_ours(a, suite):
+            bad += 1
+            log(t("harden.not_ours", what=a.describe()), YEL)
+            continue
         if a.revert(c.get("before") or {}, log):
             ok += 1
             log(t("harden.reverted", what=a.describe()), GRN)
@@ -283,7 +309,7 @@ def run_undo(ctx, suite=HARDEN):
         for it in sel:
             p, snap = it.key
             section(it.title, term_width())
-            ok, bad = revert_snapshot(p, snap, log)
+            ok, bad = revert_snapshot(p, snap, log, suite)
             print(f"  {GRN}{t('harden.undo_done', n=ok)}{R}" + (f"  {YEL}{t('harden.failed_n', n=bad)}{R}" if bad else ""))
     finally:
         log.close()

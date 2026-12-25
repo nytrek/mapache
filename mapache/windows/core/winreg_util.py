@@ -2,6 +2,8 @@
 
 Writes go through reg.exe in core/backup.py.
 """
+from ..ui.console import safe
+
 try:
     import winreg
 except ImportError:  # allows importing outside Windows (tests)
@@ -149,7 +151,7 @@ def arp_entries() -> list:
     out = []
     for hive, view in hives():
         for sub in reg_subkeys(hive, UNINSTALL, view):
-            v = {k: str(x) for k, x in reg_values(hive, f"{UNINSTALL}\\{sub}", view).items()}
+            v = {k: safe(x) for k, x in reg_values(hive, f"{UNINSTALL}\\{sub}", view).items()}
             if v.get("DisplayName"):
                 v["_hive"], v["_view"], v["_key"], v["_sub"] = hive, view, f"{UNINSTALL}\\{sub}", sub
                 out.append(v)

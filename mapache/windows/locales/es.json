@@ -849,5 +849,8 @@
   "optimize.guide.drivers.steps": "1. GPU: driver desde la web o la app de NVIDIA/AMD/Intel, no el de Windows Update (suele ser viejo).\n2. Chipset: el de AMD o Intel para tu placa (mejora la gestión de energía de la CPU).\n3. En la BIOS: activa XMP/EXPO para que la RAM vaya a su velocidad anunciada (muchos PCs la dejan a la mitad).\n4. Monitor: comprueba en Configuración → Pantalla → Avanzada que la frecuencia sea la máxima (144/165 Hz…).",
   "optimize.guide.power.title": "Planes de energía, sin mitos",
   "optimize.guide.power.steps": "· Equilibrado: sube la CPU a tope cuando hace falta. Es lo recomendado por Microsoft, AMD e Intel para casi todos.\n· Alto rendimiento / Máximo rendimiento: evitan que la CPU baje de frecuencia. Ganan poco (a veces 1–3 % en algún juego), gastan más y calientan más.\n· Ahorro de energía: limita la CPU. Solo tiene sentido en portátil con poca batería.\nCambiar: Win+R → powercfg.cpl",
-  "optimize.tasks.breaks_medium": "⚠ es un ACTUALIZADOR: dejarás de recibir actualizaciones automáticas, también las de seguridad; actualízalo a mano o reactívalo con Deshacer"
+  "optimize.tasks.breaks_medium": "⚠ es un ACTUALIZADOR: dejarás de recibir actualizaciones automáticas, también las de seguridad; actualízalo a mano o reactívalo con Deshacer",
+  "fs.is_link": "⚠ omitido, es un enlace a otra carpeta: {path}",
+  "dup.changed": "⚠ omitido, cambió desde el análisis: {path}",
+  "harden.not_ours": "⚠ no se revirtió, no es un ajuste de Mapache: {what}"
 }

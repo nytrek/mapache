@@ -2,7 +2,7 @@
 import time
 from pathlib import Path
 
-from ..ui.console import R
+from ..ui.console import R, safe
 from .paths import APP_DIR
 
 
@@ -18,12 +18,13 @@ class Log:
         self.f.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')}{'  (SIMULATION)' if dry else ''} =====\n")
 
     def __call__(self, msg: str, col: str = ""):
+        msg = safe(msg)
         print(f"      {col}{msg}{R}")
         self.f.write(f"{time.strftime('%H:%M:%S')}  {msg}\n")
         self.f.flush()
 
     def mark(self, title: str):
-        self.f.write(f"--- {title}\n")
+        self.f.write(f"--- {safe(title)}\n")
 
     def close(self):
         try:

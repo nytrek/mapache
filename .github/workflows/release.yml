@@ -35,8 +35,7 @@ jobs:
       # exe, so the manifest is the reliable way for the packaged build to run elevated.
       - name: Build the executable
         run: |
-          python -m pip install --upgrade pip
-          pip install nuitka
+          pip install --require-hashes -r packaging/requirements.txt
           python -m nuitka --onefile --assume-yes-for-downloads `
             --include-package=mapache.windows --include-package-data=mapache.windows `
             --nofollow-import-to=mapache.linux `

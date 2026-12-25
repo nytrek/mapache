@@ -849,5 +849,8 @@
   "optimize.guide.drivers.steps": "1. GPU: driver from the NVIDIA/AMD/Intel site or app, not Windows Update's (usually old).\n2. Chipset: AMD's or Intel's for your board (improves CPU power management).\n3. In the BIOS: enable XMP/EXPO so RAM runs at its rated speed (many PCs leave it at half).\n4. Monitor: check in Settings → Display → Advanced that the refresh rate is the maximum (144/165 Hz…).",
   "optimize.guide.power.title": "Power plans, without myths",
   "optimize.guide.power.steps": "· Balanced: boosts the CPU fully when needed. It's what Microsoft, AMD and Intel recommend for almost everyone.\n· High / Ultimate performance: keep the CPU from clocking down. Small gains (sometimes 1–3 % in some game), more power and heat.\n· Power saver: caps the CPU. Only makes sense on a laptop low on battery.\nChange it: Win+R → powercfg.cpl",
-  "optimize.tasks.breaks_medium": "⚠ it's an UPDATER: you'll stop getting automatic updates, security ones included; update it by hand or re-enable it with Undo"
+  "optimize.tasks.breaks_medium": "⚠ it's an UPDATER: you'll stop getting automatic updates, security ones included; update it by hand or re-enable it with Undo",
+  "fs.is_link": "⚠ skipped, it is a link to another folder: {path}",
+  "dup.changed": "⚠ skipped, it changed since the analysis: {path}",
+  "harden.not_ours": "⚠ not reverted, it is not one of Mapache's settings: {what}"
 }
