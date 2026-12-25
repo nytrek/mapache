@@ -1,6 +1,7 @@
 """Large programs that may be unused: Unreal Engine, BlueStacks, Android emulators."""
 import json
 import os
+import re
 import shutil
 import time
 from functools import partial
@@ -99,7 +100,7 @@ def detect_bluestacks(ctx) -> list:
     items = []
     for inst in insts:
         tag = inst.name.lower()
-        entry = next((e for e in arp if tag in " ".join(str(v) for v in e.values()).lower()), None)
+        entry = next((e for e in arp if re.search(rf"{re.escape(tag)}(?!\w)", " ".join(map(str, e.values())).lower())), None)
         dirs = [inst] + [p for p in (PF / inst.name, PF86 / inst.name) if p.exists()]
         name = entry["DisplayName"] if entry else "BlueStacks"
         note = t("bs.note", path=str(inst))

@@ -8,9 +8,9 @@ import time
 from functools import partial
 from pathlib import Path
 
-from ...core.fs import PROTECTED_NAMES, del_paths, disp, exists, ikey, lp, mtime, rm
+from ...core.fs import PROTECTED_NAMES, del_paths, disp, exists, ikey, is_under, lp, mtime, rm
 from ...core.model import Item
-from ...core.paths import DAY, ENV, PF, USERS, VM_EXT
+from ...core.paths import DAY, ENV, HOME, PF, USERS, VM_EXT
 from ...i18n import t
 from ...ui.console import GRN, GRY, YEL, ago
 
@@ -36,18 +36,25 @@ class VBox:
         cands.append(str(PF / "Oracle" / "VirtualBox" / "VBoxManage.exe"))
         self.exe = next((c for c in cands if c and os.path.isfile(c)), None)
         self.vms, self.disks = [], {}
+        self.ok = False  # whether the list of disks in use is complete
         if self.exe:
-            self.load()
+            try:
+                self.load()
+            except (OSError, subprocess.SubprocessError):
+                self.ok = False
 
     def call(self, *args, timeout=120):
         return subprocess.run([self.exe, *args], capture_output=True, text=True,
                               errors="replace", timeout=timeout)
 
     def load(self):
-        self.disks = self.parse_hdds(self.call("list", "hdds").stdout)
-        for name, uuid in self.parse_vms(self.call("list", "vms").stdout):
-            info = self.parse_machinereadable(self.call("showvminfo", uuid, "--machinereadable").stdout)
-            self.vms.append(self.make_vm(name, uuid, info))
+        hdds, vms = self.call("list", "hdds"), self.call("list", "vms")
+        self.ok = hdds.returncode == 0 and vms.returncode == 0
+        self.disks = self.parse_hdds(hdds.stdout)
+        for name, uuid in self.parse_vms(vms.stdout):
+            r = self.call("showvminfo", uuid, "--machinereadable")
+            self.ok = self.ok and r.returncode == 0
+            self.vms.append(self.make_vm(name, uuid, self.parse_machinereadable(r.stdout)))
 
     @staticmethod
     def parse_hdds(text: str) -> dict:
@@ -188,12 +195,18 @@ def detect(ctx) -> list:
             for d in vm["disks"]:
                 ctx.claim(d)
 
+    for d in registered:  # in use even when its VM lives somewhere else
+        ctx.claim(d)
     for bf in ctx.scan.big if ctx.scan else []:
         p = disp(bf.path)
         if os.path.splitext(p)[1].lower() != ".vdi" or ikey(p) in registered or ctx.claimed_by(p):
             continue
+        # Another account has its own VirtualBox list, and a failed listing proves nothing.
+        if (is_under(p, USERS) and not is_under(p, HOME)) or (vb.exe and not vb.ok):
+            ctx.claim(p)
+            continue
         folder = Path(p).parent
-        whole = is_vm_only_folder(folder)
+        whole = is_vm_only_folder(folder) and not ctx.contains_claimed(folder)
         target = folder if whole else Path(p)
         if not vb.exe:
             level, why = "opt", t("vm.orphan_novbox")

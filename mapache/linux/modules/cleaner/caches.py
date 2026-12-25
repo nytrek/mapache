@@ -82,7 +82,7 @@ CHROMIUM = [
     ("Edge", "microsoft-edge"),
 ]
 PROFILE_CACHES = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
-                  "DawnWebGPUCache", "Service Worker/CacheStorage", "Service Worker/ScriptCache"]
+                  "DawnWebGPUCache"]
 ROOT_CACHES = ["ShaderCache", "GrShaderCache", "GraphiteDawnCache"]
 FIREFOX_CACHES = ["cache2", "startupCache", "shader-cache"]
 
@@ -105,6 +105,9 @@ def browsers(col: Collector):
         paths = [CACHE / sub] + [cfg / c for c in ROOT_CACHES]
         paths += [prof / c for prof in _chromium_profiles(cfg) for c in PROFILE_CACHES]
         col.add(t("cache.browser", name=label), paths, "rec", t("cache.browser_note"))
+        # Not a cache in spite of its name: what websites keep to work without a connection.
+        col.add(t("cache.offline", name=label), [prof / "Service Worker/CacheStorage" for prof in _chromium_profiles(cfg)],
+                "opt", t("cache.offline_note"))
     ff = [prof / c for prof in _subdirs(CACHE / "mozilla" / "firefox") for c in FIREFOX_CACHES]
     col.add(t("cache.browser", name="Firefox"), ff, "rec", t("cache.browser_note"))
 
@@ -160,22 +163,21 @@ def steam(col: Collector):
 
 # --- node_modules ---
 
-def _last_change(proj, depth: int = 3) -> float:
-    """Newest date in a project, without node_modules. Editing a file does not change its parent folder's date."""
-    last = 0.0
-    try:
-        for e in os.scandir(proj):
-            if e.name.lower() == "node_modules":
-                continue
-            try:
-                last = max(last, e.stat(follow_symlinks=False).st_mtime)
-                if depth > 1 and e.is_dir(follow_symlinks=False):
-                    last = max(last, _last_change(e.path, depth - 1))
-            except OSError:
-                pass
-    except OSError:
-        pass
-    return last
+def _changed_since(proj, limit: float) -> bool:
+    """Whether anything in a project changed after `limit`. A folder that cannot be read counts as changed."""
+    stack = [str(proj)]
+    while stack:
+        try:
+            for e in os.scandir(stack.pop()):
+                if e.name.lower() == "node_modules":
+                    continue
+                if e.stat(follow_symlinks=False).st_mtime > limit:
+                    return True
+                if e.is_dir(follow_symlinks=False):
+                    stack.append(e.path)
+        except OSError:
+            return True
+    return False
 
 
 def node_modules_items(ctx) -> list:
@@ -187,10 +189,7 @@ def node_modules_items(ctx) -> list:
         # Only user projects, not node_modules nested inside tools or packages.
         if not is_under(proj, HOME) or in_tool_dir(proj) or not exists(proj / "package.json"):
             continue
-        last = _last_change(proj)
-        if not last:
-            continue
-        if time.time() - last > 90 * DAY:
+        if not _changed_since(proj, time.time() - 90 * DAY):
             stale.append((nm, proj))
     if not stale:
         return []

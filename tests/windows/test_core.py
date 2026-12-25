@@ -6,6 +6,7 @@ import re
 import string
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +17,7 @@ from mapache.windows.core.ctx import Ctx  # noqa: E402
 from mapache.windows.core.log import Log  # noqa: E402
 from mapache.windows.core.model import BigFile, Item  # noqa: E402
 from mapache.windows.core.scan import DriveScan  # noqa: E402
+from mapache.windows.i18n import t  # noqa: E402
 from mapache.windows.modules.cleaner import GROUPS  # noqa: E402
 from mapache.windows.modules.cleaner.dups import find_duplicates, in_skipped_dir  # noqa: E402
 from mapache.windows.modules.cleaner.vms import VBox, family  # noqa: E402
@@ -130,6 +132,77 @@ def test_node_modules_only_user_projects():
     assert in_tool_dir(r"C:\Users\x\.vscode\extensions\ext")
     assert in_tool_dir(r"C:\Users\x\AppData\Local\Programs\cursor\resources\app")
     assert not in_tool_dir(r"C:\Users\x\Documents\proyectos\web")
+
+
+def test_old_project_with_a_deep_change():
+    from mapache.windows.modules.cleaner.caches import _changed_since
+    d = _tmpdir()
+    deep = d / "src" / "app" / "ui" / "button"
+    deep.mkdir(parents=True)
+    (deep / "b.ts").write_text("x")
+    limit = time.time() - 90 * 86400
+    for f in d.rglob("*"):
+        os.utime(f, (limit - 9e6, limit - 9e6))
+    assert not _changed_since(d, limit)
+    os.utime(deep / "b.ts")
+    assert _changed_since(d, limit)
+
+
+def test_temp_folder_must_look_like_one():
+    from mapache.windows.modules.cleaner.caches import is_temp
+    for ok in ("C:\\Users\\x\\AppData\\Local\\Temp", "D:\\Temp\\", "C:\\Users\\x\\AppData\\Local\\Temp\\2", "E:\\tmp"):
+        assert is_temp(ok), ok
+    for bad in ("D:\\", "C:\\Users\\x\\Documents", "C:\\Temp\\a\\b", "C:\\Templates"):
+        assert not is_temp(bad), bad
+
+
+def _orphan_disks(ok=True, users=None):
+    from types import SimpleNamespace as NS
+
+    from mapache.windows.modules.cleaner import vms
+    d = _tmpdir()
+    disks, cfg = d / "disks", d / "vm" / "work.vbox"
+    for f in (disks / "work.vdi", disks / "loose.vdi", cfg):
+        f.parent.mkdir(exist_ok=True)
+        f.write_text("x")
+    vm = dict(name="Work", uuid="1", cfg=str(cfg), disks=[str(disks / "work.vdi")], last=1.0, folder=str(cfg.parent), state="")
+    ctx = Ctx(admin=False)
+    ctx.scan = NS(big=[NS(path=str(f), mtime=1.0) for f in disks.iterdir()], size=lambda p: None)
+    old, vms.VBox = vms.VBox, lambda: NS(exe="x", ok=ok, disks={}, vms=[vm])
+    old_users = vms.USERS
+    vms.USERS = users(d) if users else d / "nobody"
+    try:
+        return ctx, disks, [i.action.args[0][0] for i in vms.detect(ctx) if i.action.func is vms.del_paths]
+    finally:
+        vms.VBox, vms.USERS = old, old_users
+
+
+def test_orphan_disk_next_to_one_in_use():
+    ctx, disks, found = _orphan_disks()
+    assert found == [disks / "loose.vdi"], found  # never the folder: it holds the disk of a registered VM
+    assert ctx.contains_claimed(disks)
+
+
+def test_disks_that_may_belong_to_someone_are_not_orphans():
+    assert _orphan_disks(ok=False)[2] == []  # VirtualBox did not answer
+    ctx, disks, found = _orphan_disks(users=lambda d: d)  # another account
+    assert found == [] and ctx.contains_claimed(disks)
+
+
+def test_nothing_precious_is_recommended():
+    from mapache.windows.modules.cleaner import caches, system
+    d = _tmpdir()
+    (d / "Windows.old").mkdir()
+    (d / "steamapps" / "downloading").mkdir(parents=True)
+    old = system.SD, system.os.path.isdir, caches.steam_libs
+    system.SD, caches.steam_libs = str(d), lambda: [d]
+    system.os.path.isdir = lambda p: True if "Windows.old" in str(p) else old[1](p)
+    try:
+        items = system.detect(Ctx(admin=True)) + caches.steam_items(Ctx(admin=True))
+    finally:
+        system.SD, system.os.path.isdir, caches.steam_libs = old
+    levels = {i.title: i.level for i in items}
+    assert levels[t("sys.wold")] == "opt" and levels[t("cache.steam_junk")] == "opt", levels
 
 
 def test_vbox_parsing():

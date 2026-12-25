@@ -70,7 +70,7 @@ BROWSERS = [
     ("Opera GX", LOCAL / "Opera Software" / "Opera GX Stable", "opera.exe"),
 ]
 PROFILE_CACHES = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
-                  "DawnWebGPUCache", "Service Worker/CacheStorage", "Service Worker/ScriptCache"]
+                  "DawnWebGPUCache"]
 ROOT_CACHES = ["ShaderCache", "GrShaderCache", "GraphiteDawnCache"]
 
 
@@ -93,6 +93,10 @@ def browser_items(ctx) -> list:
         paths = [p for p in paths if exists(p)]
         items += cache_item(ctx, G, t("cache.browser", name=label), paths, "rec", t("cache.browser_note"),
                             action=partial(clean_closed, [exe], label, paths))
+        # Not a cache in spite of its name: what websites keep to work without a connection.
+        offline = [p for prof in profiles if exists(p := prof / "Service Worker/CacheStorage")]
+        items += cache_item(ctx, G, t("cache.offline", name=label), offline, "opt", t("cache.offline_note"),
+                            action=partial(clean_closed, [exe], label, offline))
     return items
 
 
@@ -119,7 +123,7 @@ def steam_items(ctx) -> list:
     libs = steam_libs()
     junk = [lib / "steamapps" / d for lib in libs for d in ("downloading", "temp")]
     shaders = [lib / "steamapps" / "shadercache" for lib in libs]
-    return (cache_item(ctx, G, t("cache.steam_junk"), junk, "rec", t("cache.steam_junk_note"),
+    return (cache_item(ctx, G, t("cache.steam_junk"), junk, "opt", t("cache.steam_junk_note"),
                        action=partial(clean_closed, ["steam.exe"], "Steam", junk))
             + cache_item(ctx, G, t("cache.steam_shaders"), shaders, "opt", t("cache.steam_shaders_note"),
                          action=partial(clean_closed, ["steam.exe"], "Steam", shaders)))
@@ -127,22 +131,21 @@ def steam_items(ctx) -> list:
 
 # --- node_modules ---
 
-def _last_change(proj, depth: int = 3) -> float:
-    """Newest date in a project, without node_modules. Editing a file does not change its parent folder's date."""
-    last = 0.0
-    try:
-        for e in os.scandir(proj):
-            if e.name.lower() == "node_modules":
-                continue
-            try:
-                last = max(last, e.stat(follow_symlinks=False).st_mtime)
-                if depth > 1 and e.is_dir(follow_symlinks=False) and not e.is_junction():
-                    last = max(last, _last_change(e.path, depth - 1))
-            except OSError:
-                pass
-    except OSError:
-        pass
-    return last
+def _changed_since(proj, limit: float) -> bool:
+    """Whether anything in a project changed after `limit`. A folder that cannot be read counts as changed."""
+    stack = [str(proj)]
+    while stack:
+        try:
+            for e in os.scandir(stack.pop()):
+                if e.name.lower() == "node_modules":
+                    continue
+                if e.stat(follow_symlinks=False).st_mtime > limit:
+                    return True
+                if e.is_dir(follow_symlinks=False) and not e.is_junction():
+                    stack.append(e.path)
+        except OSError:
+            return True
+    return False
 
 
 def node_modules_items(ctx) -> list:
@@ -155,16 +158,19 @@ def node_modules_items(ctx) -> list:
         # are part of those programs.
         if not is_under(proj, USERS) or in_tool_dir(proj) or not exists(proj / "package.json"):
             continue
-        last = _last_change(lp(proj))
-        if not last:
-            continue
-        if time.time() - last > 90 * DAY:
+        if not _changed_since(lp(proj), time.time() - 90 * DAY):
             stale.append((disp(nm), proj))
     if not stale:
         return []
     names = ", ".join(p.name for _, p in stale[:4]) + ("…" if len(stale) > 4 else "")
     return [Item(G, t("cache.nm", n=len(stale)), ctx.sizes(nm for nm, _ in stale), "rec",
                  t("cache.nm_note", names=names), partial(del_paths, [nm for nm, _ in stale]))]
+
+
+def is_temp(p) -> bool:
+    """TEMP can point anywhere, even to a whole drive: only a folder with that name is emptied."""
+    parts = re.split(r"[\\/]+", disp(p).rstrip("\\/").lower())
+    return bool({"temp", "tmp"} & set(parts[-2:])) and not is_under(HOME, p)  # some sessions use Temp\1
 
 
 # --- Detector ---
@@ -182,7 +188,7 @@ def detect(ctx) -> list:
                         "rec", t("cache.shaders_note"))
     items += cache_item(ctx, G, t("cache.nvidia_installers"), [PD / "NVIDIA Corporation" / "Downloader"],
                         "rec", t("cache.nvidia_installers_note"), admin=True)
-    items += cache_item(ctx, G, t("cache.user_temp"), [TEMP], "rec", t("cache.temp_note"))
+    items += cache_item(ctx, G, t("cache.user_temp"), [TEMP] if is_temp(TEMP) else [], "rec", t("cache.temp_note"))
     items += cache_item(ctx, G, t("cache.win_temp"), [WIN / "Temp"], "rec", t("cache.temp_note"), admin=True)
     items += cache_item(ctx, G, t("cache.app_dumps"), [LOCAL / "CrashDumps"], "rec", t("cache.app_dumps_note"))
     items += cache_item(ctx, G, t("cache.win_dumps"), [WIN / "LiveKernelReports", WIN / "Minidump", WIN / "MEMORY.DMP"],

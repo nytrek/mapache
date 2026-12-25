@@ -492,5 +492,7 @@
   "keys.welcome": "↑↓=mover|Enter=elegir",
   "dup.progress": "{done} de {total} comparados",
   "scan.not_built": "no está compilado",
-  "home.no_rust": "El escáner en Rust no está compilado: el análisis irá mucho más lento. Compílalo con: make"
+  "home.no_rust": "El escáner en Rust no está compilado: el análisis irá mucho más lento. Compílalo con: make",
+  "cache.offline": "{name}: datos sin conexión de las webs",
+  "cache.offline_note": "Lo que guardan las webs para funcionar sin internet. Lo vuelven a descargar, pero lo que no hubieran sincronizado se pierde"
 }

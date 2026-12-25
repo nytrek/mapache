@@ -3,6 +3,7 @@ import contextlib
 import io
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -11,7 +12,7 @@ from mapache.linux.core import elevate, fs, log, mounts, paths, trash
 from mapache.linux.core.ctx import Ctx
 from mapache.linux.core.model import BigFile, Item
 from mapache.linux.modules import diskreport
-from mapache.linux.modules.cleaner import dups
+from mapache.linux.modules.cleaner import caches, dups
 from mapache.linux.ui import console
 
 
@@ -84,6 +85,44 @@ class Delete(Base):
         with mock.patch.object(dups, "HOME", self.d):
             items = dups.detect(ctx)
         self.assertEqual([(i.level, i.size) for i in items], [("opt", 12288)])
+
+
+class Duplicates(Base):
+    def group(self, *paths):
+        files = []
+        for path in paths:
+            st = path.stat()
+            files.append(BigFile(str(path), st.st_size, st.st_mtime, st.st_ctime))
+        ctx = mock.Mock(scan=mock.Mock(big=files), claimed_by=lambda p: False, tick=lambda d="": None)
+        with mock.patch.object(dups, "HOME", self.d), mock.patch.object(dups, "in_tool_dir", return_value=False):
+            return dups.detect(ctx)
+
+    def test_one_file_seen_twice_is_not_a_duplicate(self):
+        a, b, c = (self.d / x / "video" for x in "abc")
+        for x in (a, b, c):
+            x.parent.mkdir()
+        a.write_bytes(b"x" * 5000)
+        os.link(a, b)  # like a folder mounted in two places
+        self.assertEqual(self.group(a, b), [])
+        c.write_bytes(b"x" * 5000)
+        (item,) = self.group(a, b, c)
+        item.action(self.log)
+        self.assertEqual([a.exists(), b.exists(), c.exists()], [True, True, False])
+
+
+class OldProjects(Base):
+    def test_a_file_edited_deep_inside_counts(self):
+        deep = self.d / "web/src/app/ui/button"
+        deep.mkdir(parents=True)
+        (self.d / "web/node_modules").mkdir()
+        (deep / "b.ts").touch()
+        limit = time.time() - 90 * 86400
+        for f in (self.d / "web").rglob("*"):
+            os.utime(f, (limit - 9e6, limit - 9e6))
+        os.utime(self.d / "web/node_modules")
+        self.assertFalse(caches._changed_since(self.d / "web", limit))
+        os.utime(deep / "b.ts")
+        self.assertTrue(caches._changed_since(self.d / "web", limit))
 
 
 class Names(Base):
