@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from mapache.linux.core import scan
+from mapache.linux.modules import diskreport
 
 
 def facts(sc):
@@ -61,6 +62,20 @@ class Engines(unittest.TestCase):
                     sc = scan.scan_drive(d, progress=False)
                     self.assertEqual(sc.engine, "Python")
                     self.assertTrue(sc.fallback)
+
+
+class Places(unittest.TestCase):
+    def test_home_behind_a_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp, "var/home/u/.cache")
+            cache.mkdir(parents=True)
+            (cache / "f").write_bytes(b"x" * 100_000)
+            Path(tmp, "home").symlink_to("var/home")
+            home = Path(tmp, "home/u")
+            with mock.patch.object(diskreport, "HOME", home), mock.patch.object(diskreport, "CACHE", home / ".cache"):
+                places = {pid: size for pid, size, _ in diskreport.compute_places(scan.scan_drive(str(home), False))}
+            self.assertGreaterEqual(places["app_cache"], 100_000)
+            self.assertEqual(places["home"], 0)
 
 
 if __name__ == "__main__":

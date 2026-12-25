@@ -3,6 +3,7 @@ import re
 
 from ...core.paths import PD, ROAMING
 from ...core.winreg_util import reg_values, winreg
+from ...ui.console import safe
 from ..harden.engine import RegValue
 from ..harden.rules import Rule
 from .actions import BALANCED, POWER_SAVER, PowerPlan, StartupOff, TaskOff, has_battery, schemes, task_list
@@ -13,7 +14,7 @@ CV = r"Software\Microsoft\Windows\CurrentVersion"
 APPROVED = r"Explorer\StartupApproved"
 
 # Never offered: Windows Security, antivirus software and browser updaters.
-PROTECT = re.compile(r"securityhealth|windowsdefender|defender|malwarebytes|kaspersky|eset|avast|avg|bitdefender|"
+PROTECT = re.compile(r"securityhealth|windowsdefender|defender|malwarebytes|kaspersky|\beset|avast|\bavg|bitdefender|"
                      r"norton|sophos|mcafee|trend ?micro|webroot|f-secure", re.I)
 BROWSER_UPD = re.compile(r"google ?update|googleupdater|microsoftedgeupdate|edgeupdate|bravesoftware ?update|"
                          r"brave.*update|mozilla|firefox", re.I)
@@ -60,7 +61,7 @@ def startup_rules() -> list:
         if act.is_applied():  # already disabled entries are not listed
             continue
         rules.append(Rule(f"startup:{hive}:{path.rsplit(chr(92), 1)[-1]}:{name}", "startup", "low",
-                          (lambda a=act: [a]), title=name, note=detail))
+                          (lambda a=act: [a]), title=safe(name), note=safe(detail)))
     return rules
 
 
@@ -92,7 +93,7 @@ def task_rules() -> list:
     for tn, name, exe, updater in task_candidates(task_list()):
         # medium risk marks updaters
         rules.append(Rule(f"task:{tn}", "tasks", "medium" if updater else "low", (lambda tn=tn: [TaskOff(tn)]),
-                          title=clean_name(name), note=exe or clean_name(tn)))
+                          title=safe(clean_name(name)), note=safe(exe or clean_name(tn))))
     return rules
 
 

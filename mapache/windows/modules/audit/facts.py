@@ -34,7 +34,8 @@ T 'blshell' { (New-Object -ComObject Shell.Application).NameSpace($env:SystemDri
 T 'dg' { Get-CimInstance -Namespace root/Microsoft/Windows/DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop |
     Select-Object VirtualizationBasedSecurityStatus, @{n='Running';e={@($_.SecurityServicesRunning)}},
     @{n='Configured';e={@($_.SecurityServicesConfigured)}} }
-T 'tpm' { @(Get-PnpDevice -Class SecurityDevices -PresentOnly -ErrorAction Stop | Select-Object FriendlyName, Status) }
+T 'tpm' { @(Get-PnpDevice -PresentOnly -ErrorAction Stop | Where-Object { $_.Class -eq 'SecurityDevices' } |
+    Select-Object FriendlyName, Status) }
 T 'admins' { @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop | Select-Object Name,
     @{n='Class';e={[string]$_.ObjectClass}}) }
 T 'users' { @(Get-LocalUser -ErrorAction Stop | Select-Object Name, Enabled, @{n='Sid';e={$_.SID.Value}}) }
@@ -46,8 +47,8 @@ T 'wmi' { @(Get-CimInstance -Namespace root/subscription -ClassName __EventConsu
 T 'tasks' { @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.State -ne 'Disabled' } | ForEach-Object {
     $t = $_; foreach ($a in $t.Actions) { [pscustomobject]@{ Path = $t.TaskPath + $t.TaskName;
     Exe = [string]$a.Execute; Args = [string]$a.Arguments } } }) }
-T 'rootcerts' { $u = @(Get-ChildItem 'HKCU:\Software\Microsoft\SystemCertificates\Root\Certificates' -ErrorAction Stop |
-    ForEach-Object PSChildName); @(Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $u -contains $_.Thumbprint } |
+T 'rootcerts' { $k = 'HKCU:\Software\Microsoft\SystemCertificates\Root\Certificates';
+    $u = @(if (Test-Path $k) { Get-ChildItem $k -ErrorAction Stop | ForEach-Object PSChildName }); @(Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $u -contains $_.Thumbprint } |
     Select-Object Subject, Thumbprint, @{n='NotAfter';e={$_.NotAfter.ToString('yyyy-MM-dd')}}) }
 if ($env:MAPACHE_ADMIN -eq '1') {
     T 'features' { @(Get-WindowsOptionalFeature -Online -ErrorAction Stop | Where-Object { $_.FeatureName -in
@@ -63,6 +64,10 @@ SIG_PS = (r"$ps = $env:MAPACHE_PATHS | ConvertFrom-Json; @(foreach ($p in $ps) {
           r"$s = Get-AuthenticodeSignature -LiteralPath $p; [pscustomobject]@{ Path = $p; "
           r"Status = [string]$s.Status; Signer = [string]$s.SignerCertificate.Subject } }) | ConvertTo-Json -Compress")
 
+# Lists where "nothing found" is an answer, not a failed read. WMI only shows everything to an administrator.
+EMPTY_IS_FINE = {"tpm", "rootcerts", "features"}
+SIG_BATCH = 20_000  # characters: an environment variable holds 32,767
+
 HIVES = {}
 if winreg is not None:
     HIVES = {"HKLM": winreg.HKEY_LOCAL_MACHINE, "HKCU": winreg.HKEY_CURRENT_USER}
@@ -72,6 +77,19 @@ def as_list(v) -> list:
     if v is None:
         return []
     return v if isinstance(v, list) else [v]
+
+
+def batches(paths: list, limit: int) -> list:
+    """Split into lists whose JSON stays under `limit` characters."""
+    out, used = [], limit
+    for path in paths:
+        n = len(json.dumps(path)) + 2
+        if used + n > limit:
+            out.append([])
+            used = 0
+        out[-1].append(path)
+        used += n
+    return out
 
 
 class Facts:
@@ -102,13 +120,14 @@ class Facts:
         todo = sorted({p for p in paths if p and ikey(p) not in self.sigs and exists(p)})[:300]
         if not todo or self._reg is not None:
             return
-        try:
-            r = powershell(SIG_PS, env={"MAPACHE_PATHS": json.dumps(todo)}, timeout=300)
-            data = json.loads(r.stdout.strip() or "[]")
-        except (OSError, ValueError):
-            return
-        for d in as_list(data):
-            self.sigs[ikey(d.get("Path", ""))] = (d.get("Status") or "", d.get("Signer") or "")
+        for batch in batches(todo, SIG_BATCH):
+            try:
+                r = powershell(SIG_PS, env={"MAPACHE_PATHS": json.dumps(batch)}, timeout=300)
+                data = json.loads(r.stdout.strip() or "[]")
+            except (OSError, ValueError):
+                continue
+            for d in as_list(data):
+                self.sigs[ikey(d.get("Path", ""))] = (d.get("Status") or "", d.get("Signer") or "")
 
     # --- Access ---
     def psv(self, key):
@@ -116,6 +135,8 @@ class Facts:
         v = self.ps.get(key)
         if isinstance(v, dict) and "__error" in v:
             return None
+        if v is None and key in self.ps and (key in EMPTY_IS_FINE or (key == "wmi" and self.admin)):
+            return []  # PowerShell turns an empty list into null
         return v
 
     def ps_error(self, key) -> str:

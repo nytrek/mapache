@@ -302,10 +302,12 @@ class FirewallOn(Action):
                       log, self.describe())
 
     def revert(self, before, log):
-        profs = before.get("profiles") or []
+        profs = before.get("profiles")
+        if not profs:  # the previous state could not be read: say so instead of claiming it was restored
+            return False
         return _ps_ok("$ps = $env:MAPACHE_FW | ConvertFrom-Json; foreach ($p in $ps) { Set-NetFirewallProfile "
                       "-Name $p.Name -Enabled $p.Enabled -DefaultInboundAction $p.In -ErrorAction Stop }",
-                      {"MAPACHE_FW": json.dumps(profs)}, log, "Set-NetFirewallProfile (valores anteriores)")
+                      {"MAPACHE_FW": json.dumps(profs)}, log, t("harden.fw_previous"))
 
 
 # --- Hibernation ---

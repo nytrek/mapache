@@ -852,5 +852,7 @@
   "optimize.tasks.breaks_medium": "⚠ it's an UPDATER: you'll stop getting automatic updates, security ones included; update it by hand or re-enable it with Undo",
   "fs.is_link": "⚠ skipped, it is a link to another folder: {path}",
   "dup.changed": "⚠ skipped, it changed since the analysis: {path}",
-  "harden.not_ours": "⚠ not reverted, it is not one of Mapache's settings: {what}"
+  "harden.not_ours": "⚠ not reverted, it is not one of Mapache's settings: {what}",
+  "harden.fw_previous": "Set-NetFirewallProfile (previous values)",
+  "disk.counted_twice": "Adds up to {size} more than the disk uses: compressed files count at full size, and files with several names (hard links) once per name."
 }

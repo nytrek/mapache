@@ -146,7 +146,7 @@ def prefetch() -> list:
             mt = e.stat().st_mtime
             with open(e.path, "rb") as f:
                 info = parse_prefetch(mam_decompress(f.read()))
-        except (OSError, ValueError):
+        except (OSError, ValueError, struct.error):
             # not decompressible: at least the name and the file date
             try:
                 info = dict(exe=e.name.rsplit("-", 1)[0], last=mt, count=0, path="")

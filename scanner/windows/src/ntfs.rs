@@ -68,7 +68,7 @@ pub fn parse_runs(b: &[u8]) -> Vec<(u64, u64)> {
         let len_size = (b[i] & 0x0F) as usize;
         let off_size = (b[i] >> 4) as usize;
         i += 1;
-        if len_size == 0 || i + len_size + off_size > b.len() {
+        if len_size == 0 || len_size > 8 || off_size > 8 || i + len_size + off_size > b.len() {
             break;
         }
         let mut len = 0u64;
@@ -86,7 +86,7 @@ pub fn parse_runs(b: &[u8]) -> Vec<(u64, u64)> {
         let shift = 64 - 8 * off_size as u32;
         off = (off << shift) >> shift; // sign extend
         i += off_size;
-        lcn += off;
+        lcn = lcn.wrapping_add(off);
         out.push((lcn as u64, len));
     }
     out
@@ -221,7 +221,7 @@ pub fn data_runs(rec: &[u8]) -> Option<Vec<(u64, u64)>> {
         let a = &rec[p..p + len];
         if typ == ATTR_DATA && a[9] == 0 && a[8] != 0 {
             let off = u16le(a, 0x20) as usize;
-            return Some(parse_runs(&a[off..]));
+            return a.get(off..).map(parse_runs);
         }
         p += len;
     }
@@ -239,6 +239,15 @@ mod tests {
             0x21, 0x08, 0x00, 0x01, 0x21, 0x04, 0xF0, 0xFF, 0x01, 0x05, 0x00,
         ];
         assert_eq!(parse_runs(&b), vec![(0x100, 8), (0xF0, 4)]);
+    }
+
+    #[test]
+    fn damaged_runs_do_not_panic() {
+        for header in 0..=255u8 {
+            let mut b = vec![0xFF; 40];
+            b[0] = header;
+            parse_runs(&b);
+        }
     }
 
     #[test]

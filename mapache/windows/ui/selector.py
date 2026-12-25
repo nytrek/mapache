@@ -9,7 +9,23 @@ import textwrap
 import unicodedata
 
 from ..i18n import t
-from .console import COLOR, CYN, GRN, GRY, MAG, REV, YEL, B, R, hs, size_col, size_txt, term_width, trunc
+from .console import (
+    COLOR,
+    CYN,
+    GRN,
+    GRY,
+    MAG,
+    REV,
+    YEL,
+    B,
+    R,
+    hs,
+    safe,
+    size_col,
+    size_txt,
+    term_width,
+    trunc,
+)
 
 # --- Keyboard ---
 
@@ -182,7 +198,7 @@ def _render_list(items, view, rows, item_rows, cur, off, vh, W, admin, msg, titl
     lines += [""] * (vh - (len(lines) - 2))
     more = off + vh < len(rows)
     lines.append(f"{GRY}{'─' * (W - 14)} {t('sel.more_down')}{R}" if more else f"{GRY}{'─' * (W - 1)}{R}")
-    note = textwrap.wrap(view[rows[crow][1]].note, max(30, W - 4))[:3] if item_rows else []
+    note = textwrap.wrap(safe(view[rows[crow][1]].note), max(30, W - 4))[:3] if item_rows else []
     note += [""] * (3 - len(note))
     lines += [f"  {GRY}{line}{R}" for line in note]
     lines.append(f"  {YEL}{msg}{R}" if msg else "")
@@ -284,9 +300,9 @@ def _parse_sel(s: str, n: int):
             continue
         m = re.fullmatch(r"(\d+)-(\d+)", tok)
         if m:
-            a, b = map(int, m.groups())
-            out |= set(range(min(a, b), max(a, b) + 1))
-        elif tok.isdigit():
+            a, b = sorted(map(int, m.groups()))
+            out |= set(range(max(a, 1), min(b, n) + 1))
+        elif tok.isdecimal():
             out.add(int(tok))
         else:
             return None
@@ -308,7 +324,7 @@ def _select_numbers(items, admin, title, group_label, sorts) -> list:
                 group = it.group
                 print(f"\n{B}{MAG}▌ {group_label(group)}{R}")
             print(f"  {i:>3}" + _item_line(it, admin, W - 3, False, tagw)[2:])
-            for line in textwrap.wrap(it.note, max(30, W - 18))[:3]:
+            for line in textwrap.wrap(safe(it.note), max(30, W - 18))[:3]:
                 print(f"{' ' * 18}{GRY}{line}{R}")
         if not view:
             print(f"   {GRY}{t('sel.no_results')}{R}")
@@ -390,7 +406,7 @@ def menu(title: str, options: list, subtitle: str = "", start: int = 0):
             s = input(f"  {CYN}>{R} ").strip()
             if not s:
                 return None
-            if s.isdigit() and 1 <= int(s) <= len(options):
+            if s.isdecimal() and 1 <= int(s) <= len(options):
                 o = options[int(s) - 1]
                 if o["enabled"]:
                     return o["key"]
@@ -412,7 +428,7 @@ def menu(title: str, options: list, subtitle: str = "", start: int = 0):
                 cur = 0
             elif k == "end":
                 cur = len(options) - 1
-            elif k.isdigit() and 1 <= int(k) <= len(options):
+            elif k.isdecimal() and 1 <= int(k) <= len(options):
                 cur = int(k) - 1
                 if options[cur]["enabled"]:
                     return options[cur]["key"]

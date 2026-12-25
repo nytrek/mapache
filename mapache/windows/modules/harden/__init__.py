@@ -13,7 +13,7 @@ from ...core.proc import powershell
 from ...core.winreg_util import key_exists, winreg
 from ...i18n import has, t
 from ...ui import selector
-from ...ui.console import CYN, GRN, GRY, RED, YEL, B, R, is_yes, section, term_width
+from ...ui.console import CYN, GRN, GRY, RED, YEL, B, R, is_yes, safe, section, term_width
 from .engine import RegValue, from_dict
 from .rules import AUDIT_ALIASES, BY_ID, GUIDES, LEVELS, RULES
 
@@ -188,7 +188,7 @@ def run_apply(ctx, preselect=None, suite=HARDEN):
         col = RISK_COL[rule.risk]
         print(f"  {col}{t(f'harden.risk_{rule.risk}'):<12}{R} {B}{suite.title(rule.id)}{R}")
         for a in actions[:4]:
-            print(f"               {GRY}{a.describe()}{R}")
+            print(f"               {GRY}{safe(a.describe())}{R}")
         if len(actions) > 4:
             print(f"               {GRY}{t('harden.more', n=len(actions) - 4)}{R}")
         if rule.risk != "low":
