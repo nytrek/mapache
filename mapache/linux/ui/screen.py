@@ -8,6 +8,7 @@ import termios
 import textwrap
 import tty
 
+from .. import APP_NAME
 from ..i18n import t
 from .console import ACC, COLOR, GRN, GRY, HL, RED, YEL, B, R, clip, pad, safe, width
 
@@ -140,8 +141,21 @@ def rule(W: int, right: str = "") -> str:
 
 def header(title: str, W: int, info: str = "") -> list:
     """Title on the left, `info` on the right, and a line below."""
-    gap = max(2, W - 3 - width(title) - width(info))
-    return ["", f"  {B}{ACC}{title}{R}{' ' * gap}{info}", rule(W)]
+    crumb = "" if title == APP_NAME.upper() else f"{APP_NAME} › "  # always clear where you are
+    gap = W - 3 - width(crumb) - width(title) - width(info)
+    if gap < 2:
+        crumb, gap = "", max(2, gap + width(crumb))
+    return ["", f"  {GRY}{crumb}{R}{B}{ACC}{title}{R}{' ' * gap}{info}", rule(W)]
+
+
+def intro(text: str, W: int) -> list:
+    """What to do on this screen, right under the title."""
+    return [*(f"  {x}" for x in wrap(text, W - 5)), ""] if text else []
+
+
+def unknown(k: str) -> str:
+    """Answer to a key that does nothing here, or '' when there is nothing to say."""
+    return t("keys.unknown", key=safe(k)) if len(k) == 1 and k.isprintable() else ""
 
 
 def titled(title: str, dry: bool) -> str:
@@ -197,6 +211,19 @@ def message(title: str, text: str, color: str = "", keys: str = ""):
                 return
 
 
+def show_help(topic: str):
+    """Help of a screen: what it is for, and every key it understands."""
+    pairs = [p.partition("=") for p in t(f"help.{topic}.keys").split("|")]
+    kw = max(width(k) for k, _, _ in pairs)
+    W = size()[0]
+    lines = [""]
+    for par in t(f"help.{topic}").split("\n"):
+        lines += [*(f"  {x}" for x in wrap(par, W - 6)), ""]
+    lines += [f"  {B}{t('help.keys')}{R}", ""]
+    lines += [f"    {B}{ACC}{pad(k, kw)}{R}   {what}" for k, _, what in pairs]
+    view(t("help.title"), lines)
+
+
 _SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 
@@ -208,23 +235,29 @@ def progress(title: str, lines: list, tick: int = 0):
     draw(compose(header(title, W), body, [rule(W), *hints(t("keys.busy"), W)], H))
 
 
-def view(title: str, lines: list, info: str = "", keys: str = "", extra=()) -> str:
+def view(title: str, lines: list, info: str = "", keys: str = "", extra=(), topic: str = "") -> str:
     """Scroll through text. Lines starting with ▌ are sections, reachable with Tab.
 
     Returns "quit" or the pressed key when it is one of `extra`.
     """
     marks = [i for i, line in enumerate(lines) if line.lstrip("\033[0123456789;m").startswith("▌")]
-    off = 0
+    off, note = 0, ""
     with AltScreen():
         while True:
             W, H = size()
-            foot = hints(keys or t("keys.view"), W)
+            # Only offer what does something here: nothing to scroll, no scroll keys.
+            full = "|".join(x for x in (keys, t("keys.back"), "?=" + t("keys.help") if topic else "") if x)
+            foot = hints(full, W)
+            if len(lines) > H - 4 - len(foot):
+                foot = hints("|".join(x for x in (t("keys.scroll"), t("keys.section") if len(marks) > 1 else "", full)
+                                      if x), W)
             vh = max(3, H - 3 - 1 - len(foot))
             last = max(0, len(lines) - vh)
             off = max(0, min(off, last))
             here = len(marks) if off >= last else sum(1 for m in marks if m <= off)
             where = f"{here or 1}/{len(marks)}  ·  " if marks else ""
-            pct = f"{where}{100 if off >= last else off * 100 // last}%" if last else ""
+            pct = note or (f"{where}{100 if off >= last else off * 100 // last}%" if last else "")
+            note = ""
             draw(compose(header(title, W, info), lines[off:off + vh], [rule(W, pct), *foot], H))
             k = read_key()
             if k in extra:
@@ -247,22 +280,29 @@ def view(title: str, lines: list, info: str = "", keys: str = "", extra=()) -> s
                 off = next((m for m in marks if m > off), marks[0] if off >= last else last)
             elif k == "backtab" and marks:
                 off = next((m for m in reversed(marks) if m < off), 0)
+            elif k == "?" and topic:
+                show_help(topic)
+            else:
+                note = unknown(k)
 
 
-def confirm(title: str, lines: list, question: str, word: str = "", accept=(), danger: bool = True) -> bool:
+def confirm(title: str, lines: list, question: str, word: str = "", accept=(), danger: bool = True,
+            guide: str = "") -> bool:
     """Show what is about to happen and ask. With `word`, it has to be typed; otherwise y/s."""
-    typed, off, col = "", 0, RED if danger else YEL
+    typed, off, col, wrong = "", 0, RED if danger else YEL, False
     with AltScreen():
         while True:
             W, H = size()
             ask = [f"  {col}{B}{x}{R}" for x in wrap(question, W - 6)]
             if word:
-                ask += ["", f"  {t('dlg.type', word=f'{B}{word}{R}')} {B}{typed}{R}{ACC}▏{R}"]
+                ask += ["", f"  {t('dlg.type', word=f'{B}{word}{R}')} {B}{typed}{R}{ACC}▏{R}"
+                        + (f"   {YEL}{t('dlg.wrong')}{R}" if wrong else "")]
             foot = ["", *hints(t("keys.confirm_word") if word else t("keys.confirm"), W)]
-            vh = max(3, H - 3 - 1 - len(ask) - len(foot))
+            head = [*header(title, W), *([""] if guide else []), *intro(guide, W)[:-1]]
+            vh = max(3, H - len(head) - 1 - len(ask) - len(foot))
             off = max(0, min(off, len(lines) - vh))
             more = t("sel.more_down") if off + vh < len(lines) else ""
-            draw(compose(header(title, W), lines[off:off + vh], [rule(W, more), *ask, *foot], H))
+            draw(compose(head, lines[off:off + vh], [rule(W, more), *ask, *foot], H))
             k = read_key()
             if k == "esc":
                 return False
@@ -278,11 +318,11 @@ def confirm(title: str, lines: list, question: str, word: str = "", accept=(), d
                 if k == "enter":
                     if typed.strip().upper() in {word.upper(), *accept}:
                         return True
-                    typed = ""
+                    typed, wrong = "", True
                 elif k == "backspace":
                     typed = typed[:-1]
                 elif len(k) == 1 and k.isprintable() and len(typed) < 20:
-                    typed += k
+                    typed, wrong = typed + k, False
             elif k.lower() in ("s", "y"):
                 return True
             elif k.lower() in ("n", "q"):

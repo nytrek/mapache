@@ -101,11 +101,16 @@ def _bulk(items, admin, mode) -> str:
     return {"r": t("sel.marked_rec", n=n), "t": t("sel.marked_all", n=n), "n": t("sel.marked_none")}[mode]
 
 
-def _select_tui(items, admin, title, group_label, sorts) -> list:
+def _select_tui(items, admin, title, group_label, sorts, guide, topic, on_root) -> list:
     cur, off, msg = 0, 0, ""
     query, searching, sort_i = "", False, 0
     tagw = max(_tag_width(items), width(t("sel.admin_tag")) if any(it.admin for it in items) and not admin else 0)
-    keys = t("keys.select") + (f"|r={t('sel.k_rec')}" if any(it.level == "rec" for it in items) else "")
+    keys = t("keys.select")
+    if any(it.level == "rec" for it in items):
+        keys += f"|r={t('sel.k_rec')}"
+    if on_root and any(it.admin for it in items):
+        keys += f"|a={t('home.admin')}"
+    keys += f"|?={t('keys.help')}"
     with AltScreen():
         while True:
             sort = sorts[sort_i] if sorts else None
@@ -121,7 +126,7 @@ def _select_tui(items, admin, title, group_label, sorts) -> list:
             info = f"{GRN}{B}{t('sel.chosen', n=len(sel))}{R}" if sel else f"{GRY}{t('sel.none_chosen')}{R}"
             if _total(sel):
                 info += f"  {B}{hs(_total(sel))}{R}"
-            head = header(title, W, info)
+            head = header(title, W, info) + (screen.intro(guide, W) if H >= 24 else [])
             if searching or query:
                 head.append(f"  {ACC}/{R} {B}{query}{R}{ACC + '▏' + R if searching else ''}  "
                             f"{GRY}{t('sel.matches', n=n)}{R}")
@@ -222,6 +227,13 @@ def _select_tui(items, admin, title, group_label, sorts) -> list:
                 query, cur = "", 0
             elif k in ("esc", "q", "Q"):
                 return []
+            elif k == "?":
+                screen.show_help(topic)
+            elif k in ("a", "A") and on_root:
+                on_root()  # only comes back if it failed
+                msg = t("app.elevate_failed")
+            else:
+                msg = screen.unknown(k)
 
 
 def _parse_sel(s: str, n: int):
@@ -293,20 +305,23 @@ def _select_numbers(items, admin, title, group_label, sorts) -> list:
                 it.selected = not it.selected
 
 
-def select(items: list, admin: bool, title: str, group_label=lambda g: g, sorts=None) -> list:
+def select(items: list, admin: bool, title: str, group_label=lambda g: g, sorts=None, guide: str = "",
+           topic: str = "select", on_root=None) -> list:
     """Show the list and return the items the user selected.
 
-    sorts: [(label, key function)], cycled with `o`.
+    sorts: [(label, key function)], cycled with `o`. guide: what to do here, in one sentence.
+    on_root: reopens Mapache as root, offered when some item needs it.
     """
     if tui_supported():
-        return _select_tui(items, admin, title, group_label, sorts)
+        return _select_tui(items, admin, title, group_label, sorts, guide, topic, None if admin else on_root)
     return _select_numbers(items, admin, title, group_label, sorts)
 
 
 # --- Menu ---
 
-def _menu_rows(options: list, W: int, cur: int, roomy: bool) -> list:
-    out, group = [], None
+def _menu_rows(options: list, W: int, cur: int, roomy: bool) -> tuple:
+    """(lines, index of the chosen one)."""
+    out, group, here = [], None, 0
     lw = max(width(o["label"]) for o in options)
     for i, o in enumerate(options):
         if o.get("group") and o["group"] != group:
@@ -314,10 +329,11 @@ def _menu_rows(options: list, W: int, cur: int, roomy: bool) -> list:
             out += ([""] if out and roomy else []) + [f"  {GRY}{group.upper()}{R}"]
         hint = o.get("hint", "")
         if i == cur:
+            here = len(out)
             out.append(highlight(f" {i + 1}  {pad(o['label'], lw)}   {hint}", W))
         else:
             out.append(clip(f"   {ACC}{i + 1}{R}  {pad(o['label'], lw)}   {GRY}{hint}{R}", W - 1))
-    return out
+    return out, here
 
 
 def _menu_numbers(title, options, subtitle):
@@ -333,23 +349,31 @@ def _menu_numbers(title, options, subtitle):
 
 
 def menu(title: str, options: list, subtitle: str = "", start: int = 0, top=None, after=(), keys: str = "",
-         hotkeys=None):
+         hotkeys=None, topic: str = "menu", home: bool = False, note: str = ""):
     """options: [{key, label, desc, hint?, group?}]. Return the chosen key, or None.
 
     top(W, H): lines that replace the plain header. after: lines below the options.
-    hotkeys: {key pressed: value returned}.
+    hotkeys: {key pressed: value returned}. home: the first screen, where Esc must not close everything.
+    note: message shown until the next key.
     """
     if not tui_supported():
         return _menu_numbers(title, options, subtitle)
-    cur = min(start, len(options) - 1)
+    cur, msg = min(start, len(options) - 1), note
     with AltScreen():
         while True:
             W, H = screen.size()
             W = min(W, 110)
-            foot = [rule(W), *(f"  {x}" for x in textwrap.wrap(options[cur].get("desc", ""), W - 6)[:3])]
-            foot += [""] * (5 - len(foot)) + hints(keys or t("keys.menu"), W)
-            head = top(W, H) if top else [*header(title, W, f"{GRY}{subtitle}{R}"), ""]
-            body = _menu_rows(options, W, cur, H - len(head) - len(foot) > len(options) + 8)
+            foot = [rule(W), *(f"  {x}" for x in textwrap.wrap(options[cur].get("desc", ""), W - 6)[:3 if H >= 26 else 2])]
+            foot += [""] * ((4 if H >= 26 else 3) - len(foot)) + [f"  {YEL}{msg}{R}" if msg else ""]
+            foot += hints(keys or f"{t('keys.menu')}|?={t('keys.help')}", W)
+            msg = ""
+            head = top(W, H)[:max(2, H - len(foot) - 3)] if top else [*header(title, W, f"{GRY}{subtitle}{R}"), ""]
+            body, here = _menu_rows(options, W, cur, H - len(head) - len(foot) > len(options) + 8)
+            room = H - len(head) - len(foot)
+            if len(body) > room:  # tiny window: keep the chosen option in sight
+                room = max(1, room)
+                off = max(0, min(here - room // 2, len(body) - room))
+                body = body[off:off + room]
             draw(compose(head, [*body, "", *after], foot, H))
             k = read_key()
             if hotkeys and k in hotkeys:
@@ -366,5 +390,11 @@ def menu(title: str, options: list, subtitle: str = "", start: int = 0, top=None
                 return options[int(k) - 1]["key"]
             elif k in ("enter", "right", "space"):
                 return options[cur]["key"]
-            elif k in ("esc", "q", "Q"):
+            elif k == "esc" and home:
+                msg = t("home.esc")
+            elif k in ("esc", "q", "Q", "left", "backspace") and not (home and k in ("left", "backspace")):
                 return None
+            elif k == "?":
+                screen.show_help(topic)
+            else:
+                msg = screen.unknown(k)

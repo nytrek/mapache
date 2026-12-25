@@ -452,7 +452,7 @@ def run(ctx, root=None):
             with contextlib.redirect_stdout(text):
                 report(ctx, sc)
             key = screen.view(title, text.getvalue().splitlines(), info=f"{GRY}{trunc(str(root), 40)}{R}",
-                              keys=t("keys.report"), extra=("e", "r"))
+                              keys=t("keys.report"), extra=("e", "r"), topic="report")
             if key == "e":
                 _browse(ctx, sc)  # then back to the report, up to date if something was deleted
             elif key == "r":

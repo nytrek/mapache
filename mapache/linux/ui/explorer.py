@@ -210,8 +210,8 @@ def explore(sc, start: str | None = None, dry: bool = False) -> bool:
                 elif sel.is_dir:
                     cursors[path] = cur
                     path, cur, off, query = sel.path, cursors.get(sel.path, 0), 0, ""
-            elif k in ("left", "h", "backspace"):
-                up = path != root
+            elif k in ("left", "h", "backspace") or (k == "esc" and not query and path != root):
+                up = path != root  # Esc goes back one step, as everywhere else
             elif k in ("o", "O"):
                 by_name, cur = not by_name, 0
             elif k in ("a", "A"):
@@ -225,6 +225,10 @@ def explore(sc, start: str | None = None, dry: bool = False) -> bool:
                 query, cur = "", 0
             elif k in ("q", "Q", "esc"):
                 return changed
+            elif k == "?":
+                screen.show_help("explore")
+            else:
+                msg = screen.unknown(k)
             if up:
                 cursors.pop(path, None)
                 focus, path, off, query = path, os.path.dirname(path), 0, ""

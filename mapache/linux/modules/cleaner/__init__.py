@@ -2,6 +2,7 @@
 import shutil
 import time
 from contextlib import nullcontext
+from functools import partial
 
 from ... import config
 from ...core import privs
@@ -136,7 +137,17 @@ def _summary(ctx, total: int, freed: int, log, results: list) -> list:
     for it, _, warnings in results:
         out.append(f"  {YEL + '!' if warnings else GRN + '✓'}{R} {size_col(it.size)}  {it.title}")
         out += [f"                {YEL}{trunc(w, term_width() - 18)}{R}" for w in warnings[:4]]
-    return [*out, "", f"  {GRY}{t('clean.log_at', path=str(log.path))}{R}"]
+    return [*out, "", *next_steps(t("clean.next_sim") if ctx.dry else t("clean.next")), *log_line(log)]
+
+
+def next_steps(text: str) -> list:
+    W = term_width()
+    return [f"  {B}{t('home.next')}{R}", *(f"  {x}" for x in screen.wrap(text, W - 4)), ""]
+
+
+def log_line(log) -> list:
+    """Where the log is, on its own line so that it is never cut."""
+    return [f"  {GRY}{t('clean.log_at')}{R}", f"  {GRY}{str(log.path).replace(str(HOME), '~', 1)}{R}"]
 
 
 def _confirm(ctx, sel: list, total: int) -> bool:
@@ -153,7 +164,7 @@ def _confirm(ctx, sel: list, total: int) -> bool:
         return screen.confirm(t("clean.will_delete", size=hs(total)), lines,
                               t("clean.permanent_own", n=len(personal)) if personal else t("clean.ask_caches"),
                               word=t("clean.confirm_word") if personal else "", accept=CONFIRM_WORDS,
-                              danger=bool(personal))
+                              danger=bool(personal), guide=t("clean.step2"))
     section(t("clean.will_delete", size=hs(total)), term_width())
     for it in sel:
         print(f"  {size_col(it.size)}  {it.title}")
@@ -181,7 +192,9 @@ def _run(ctx):
              (t("prog.sort_name"), lambda it: it.title.lower())]
     while True:
         sel = selector.select(items, ctx.admin, screen.titled(t("clean.title"), ctx.dry),
-                              group_label=lambda g: t(f"group.{g}"), sorts=sorts)
+                              group_label=lambda g: t(f"group.{g}"), sorts=sorts,
+                              guide=t("clean.step1"), topic="clean",
+                              on_root=ctx.reopen_as_root and partial(ctx.reopen_as_root, "clean"))
         if not sel:
             if not tui:
                 print(f"\n  {GRY}{t('clean.nothing_deleted')}{R}")

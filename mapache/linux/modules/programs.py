@@ -28,6 +28,7 @@ from ..ui.console import (
     term_width,
     trunc,
 )
+from .cleaner import log_line
 
 CONFIRM_WORDS = {"QUITAR", "REMOVE"}
 
@@ -163,7 +164,7 @@ def _execute(ctx, names: list, flatpaks: list, lefts: list) -> list:
         out.append(f"  {GRY}{t('prog.done_hint')}{R}")
     if not ctx.dry and lefts:
         out.append(f"  {GRY}{t('prog.trash_hint')}{R}")
-    return [*out, f"  {GRY}{t('clean.log_at', path=str(log.path))}{R}"]
+    return [*out, "", *log_line(log)]
 
 
 def run(ctx):
@@ -189,7 +190,8 @@ def _run(ctx):
     sorts = [(t("prog.sort_size"), lambda it: -max(it.size, 0)),
              (t("prog.sort_name"), lambda it: it.title.lower())]
     while True:
-        sel = selector.select(items, ctx.admin, title, group_label=lambda g: t(f"prog.g_{g}"), sorts=sorts)
+        sel = selector.select(items, ctx.admin, title, group_label=lambda g: t(f"prog.g_{g}"), sorts=sorts,
+                              guide=t("prog.step1"), topic="programs")
         if not sel:
             if not tui:
                 print(f"\n  {GRY}{t('prog.nothing_removed')}{R}")
@@ -205,7 +207,8 @@ def _run(ctx):
             # A simulation shows the same screen: seeing the exact list is the point of it.
             ask = t("prog.ask_sim") if ctx.dry else t("prog.warn_pkg") if names else t("prog.ask_other")
             if screen.confirm(title, lines, ask, word="" if ctx.dry or not (names or flatpaks) else
-                              t("prog.confirm_word"), accept=CONFIRM_WORDS, danger=not ctx.dry):
+                              t("prog.confirm_word"), accept=CONFIRM_WORDS, danger=not ctx.dry,
+                              guide=t("clean.step2")):
                 break
             continue
         print("\n".join(lines))

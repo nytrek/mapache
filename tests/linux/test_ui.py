@@ -1,4 +1,5 @@
 """Whole flows driven by keys, on temporary folders: what gets deleted and what does not."""
+import json
 import os
 import tempfile
 import unittest
@@ -7,11 +8,13 @@ from functools import partial
 from pathlib import Path
 from unittest import mock
 
-from mapache import config
+from mapache import app, config, i18n
 from mapache.core import fs, log, scan, trash
 from mapache.core.ctx import Ctx
 from mapache.core.model import Item
+from mapache.i18n import t
 from mapache.modules import cleaner, programs
+from mapache.modules.cleaner import dups
 from mapache.ui import console, explorer, screen, selector
 
 
@@ -126,6 +129,79 @@ class Explore(Flow):
         text = console.strip_ansi("\n".join(self.shown[-1]))
         self.assertIn("ñandú", text)
         self.assertNotIn("otro", text)
+
+
+class Guidance(Flow):
+    def text(self, frame=-1):
+        return console.strip_ansi("\n".join(self.shown[frame]))
+
+    def start(self, keys, **cfg):
+        config.save(**cfg)
+        self.keys = list(keys)
+        ctx = Ctx(False)
+        with mock.patch.object(app.mounts, "disks", return_value=[]):
+            app.main_menu(ctx)
+        self.assertEqual(self.keys, [])
+        return ctx
+
+    def test_first_time_offers_practice(self):
+        self.assertTrue(self.start(["enter", "q"]).dry)
+        self.assertFalse(self.start(["q"]).dry)  # the welcome is shown only once
+
+    def test_first_time_start(self):
+        self.assertFalse(self.start(["down", "enter", "q"]).dry)
+
+    def test_esc_at_home_explains_instead_of_closing(self):
+        self.start(["esc", "x", "?", "esc", "q"], welcomed=True)
+        self.assertIn(t("home.esc"), self.text(1))
+        self.assertIn("«x»", self.text(2))
+        self.assertIn(t("help.keys"), self.text(3))
+
+    def test_root_copy_does_the_task_and_ends_in_the_menu(self):
+        config.save(welcomed=True)
+        done = []
+        with mock.patch.object(app, "relaunch_admin") as again, mock.patch("builtins.print"):
+            app._reopen_as_root(Ctx(False, dry=True), "audit")
+        self.keys = ["q"]
+        with mock.patch.dict(app.MODULES, audit=lambda ctx: done.append(ctx.dry)), \
+                mock.patch.object(app.mounts, "disks", return_value=[]):
+            app.main(again.call_args.args[0])
+        self.assertEqual((done, self.keys), ([True], []))  # still a simulation, and the menu was shown
+
+    def test_toggling_simulation_says_so(self):
+        self.assertFalse(self.start(["s", "s", "q"], welcomed=True).dry)
+        self.assertIn(t("home.sim_on"), self.text(1))
+        self.assertIn(t("home.sim_off"), self.text(2))
+
+    def test_tiny_window_shows_the_chosen_option(self):
+        for rows in (20, 14):
+            with mock.patch.object(screen, "size", lambda rows=rows: (60, rows)):
+                self.start(["down", "down", "down", "down", "q"], welcomed=True)
+            self.assertIn(t("menu.audit"), self.text())
+
+    def test_duplicates(self):
+        for n, data in (("a", b"1" * 9000), ("b", b"1" * 9000), ("c", b"2" * 9000), ("d", b"1" * 8999)):
+            (self.home / n).write_bytes(data)
+        files = [mock.Mock(path=str(self.home / n), size=(self.home / n).stat().st_size) for n in "abcd"]
+        gone = mock.Mock(path=str(self.home / "gone"), size=9000)
+        groups = dups.find_duplicates([*files, gone])
+        self.assertEqual([[os.path.basename(b.path) for b in g] for g in groups], [["a", "b"]])
+
+    def test_only_useful_keys_are_offered(self):
+        self.keys = ["q"]
+        screen.view("x", ["short"])
+        self.assertNotIn("Tab", self.text())
+        self.assertNotIn("↑↓", self.text())
+        self.keys = ["q"]
+        screen.view("x", ["▌ a", *["line"] * 60, "▌ b"])
+        self.assertIn("Tab", self.text())
+
+    def test_every_screen_has_help_in_every_language(self):
+        for lang in i18n.LANGS:
+            texts = json.loads((Path(i18n.__file__).parent / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
+            for topic in ("home", "menu", "clean", "programs", "explore", "report", "audit"):
+                self.assertIn(f"help.{topic}", texts)
+                self.assertTrue(all("=" in p for p in texts[f"help.{topic}.keys"].split("|")))
 
 
 class Remove(Flow):

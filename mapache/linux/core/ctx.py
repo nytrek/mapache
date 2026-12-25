@@ -12,6 +12,7 @@ class Ctx:
         self.admin = admin
         self.dry = dry
         self.scan = None
+        self.reopen_as_root = None  # set by the app: function(command)
         self.tick = lambda detail="": None  # long steps call it so the screen stays alive
         self.claimed = []  # paths already offered by a detector
 

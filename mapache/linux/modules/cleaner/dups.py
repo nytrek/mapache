@@ -1,6 +1,7 @@
 """Large byte-identical duplicates in the home folder."""
 import hashlib
 import os
+from concurrent.futures import ThreadPoolExecutor, wait
 from functools import partial
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from ...core.fs import del_files_clean_parent, disp, in_tool_dir, is_under, stat
 from ...core.model import Item
 from ...core.paths import HOME, MB, VM_EXT
 from ...i18n import t
-from ...ui.console import YEL
+from ...ui.console import YEL, hs
 
 # Identical binaries are often intentional (portable apps, bundled libs):
 # offered as optional, never recommended.
@@ -24,44 +25,58 @@ def _phash(p: str, size: int) -> str:
     return h.hexdigest()
 
 
-def _fhash(p: str, tick=lambda detail: None) -> str:
-    h = hashlib.blake2b(digest_size=20)
-    with open(p, "rb") as f:
-        while True:
-            tick(p)
-            chunk = f.read(8 * MB)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
+class _Hasher:
+    """Hashes whole files in a few threads, while the caller's thread keeps the screen alive."""
+
+    def __init__(self):
+        self.done = 0  # bytes; only for the progress line, so a lost update does not matter
+        self.stop = False
+
+    def one(self, p: str) -> str | None:
+        h = hashlib.blake2b(digest_size=20)
+        try:
+            with open(p, "rb") as f:
+                while chunk := f.read(8 * MB):
+                    if self.stop:
+                        return None
+                    h.update(chunk)
+                    self.done += len(chunk)
+        except OSError:
+            return None
+        return h.hexdigest()
+
+    def run(self, files: list, tick) -> list:
+        """The hash of each file, or None where it could not be read."""
+        total = sum(b.size for b in files)
+        with ThreadPoolExecutor(4) as pool:
+            jobs = [pool.submit(self.one, b.path) for b in files]
+            try:
+                while wait(jobs, timeout=0.1).not_done:
+                    tick(t("dup.progress", done=hs(self.done), total=hs(total)))
+            except BaseException:  # Ctrl+C: do not wait for gigabytes to be read
+                self.stop = True
+                raise
+        return [j.result() for j in jobs]
 
 
 def find_duplicates(files: list, tick=lambda detail: None) -> list:
     """Group identical files: size, then partial hash, then full hash."""
-    by_size = {}
+    by_size, by_part = {}, {}
     for b in files:
         by_size.setdefault(b.size, []).append(b)
-    groups = []
     for size, g in by_size.items():
-        if len(g) < 2:
-            continue
-        by_p = {}
-        for b in g:
+        for b in g if len(g) > 1 else ():
+            tick("")
             try:
-                by_p.setdefault(_phash(b.path, size), []).append(b)
+                by_part.setdefault((size, _phash(b.path, size)), []).append(b)
             except OSError:
                 pass
-        for pg in by_p.values():
-            if len(pg) < 2:
-                continue
-            by_f = {}
-            for b in pg:
-                try:
-                    by_f.setdefault(_fhash(b.path, tick), []).append(b)
-                except OSError:
-                    pass
-            groups += [fg for fg in by_f.values() if len(fg) > 1]
-    return groups
+    likely = [b for g in by_part.values() if len(g) > 1 for b in g]
+    by_full = {}
+    for b, digest in zip(likely, _Hasher().run(likely, tick), strict=True):
+        if digest:
+            by_full.setdefault((b.size, digest), []).append(b)
+    return [g for g in by_full.values() if len(g) > 1]
 
 
 def _executable(p: str) -> bool:
