@@ -492,5 +492,7 @@
   "keys.welcome": "↑↓=move|Enter=choose",
   "dup.progress": "{done} of {total} compared",
   "scan.not_built": "it is not built",
-  "home.no_rust": "The Rust scanner is not built: analysis will be much slower. Build it with: make"
+  "home.no_rust": "The Rust scanner is not built: analysis will be much slower. Build it with: make",
+  "cache.offline": "{name}: offline data of websites",
+  "cache.offline_note": "What websites keep to work without a connection. They download it again, but anything they had not synced yet is lost"
 }

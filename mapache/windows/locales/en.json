@@ -209,7 +209,7 @@
   "sys.wu": "Windows Update downloads",
   "sys.wu_note": "Already-installed updates; Windows downloads them again if ever needed",
   "sys.wold": "Windows.old (previous Windows installation)",
-  "sys.wold_note": "Only used to roll back to the previous version of Windows",
+  "sys.wold_note": "Lets you go back to the previous Windows. After a reinstall it also holds your old files (in Windows.old\\Users): look there first",
   "sys.hib": "Disable hibernation (hiberfil.sys)",
   "sys.hib_note": "A copy of RAM on disk: uses space and is a forensic risk if the disk isn't encrypted. Also disables 'fast startup'. Re-enable with: powercfg /h on",
   "sys.dism": "Clean up old Windows components (DISM)",
@@ -854,5 +854,7 @@
   "dup.changed": "⚠ skipped, it changed since the analysis: {path}",
   "harden.not_ours": "⚠ not reverted, it is not one of Mapache's settings: {what}",
   "harden.fw_previous": "Set-NetFirewallProfile (previous values)",
-  "disk.counted_twice": "Adds up to {size} more than the disk uses: compressed files count at full size, and files with several names (hard links) once per name."
+  "disk.counted_twice": "Adds up to {size} more than the disk uses: compressed files count at full size, and files with several names (hard links) once per name.",
+  "cache.offline": "{name}: offline data of websites",
+  "cache.offline_note": "What websites keep to work without a connection. They download it again, but anything they had not synced yet is lost"
 }

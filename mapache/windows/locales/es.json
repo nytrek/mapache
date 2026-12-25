@@ -209,7 +209,7 @@
   "sys.wu": "Descargas de Windows Update",
   "sys.wu_note": "Actualizaciones ya instaladas; Windows las vuelve a bajar si hiciera falta",
   "sys.wold": "Windows.old (instalación anterior de Windows)",
-  "sys.wold_note": "Solo sirve para volver a la versión anterior de Windows",
+  "sys.wold_note": "Permite volver al Windows anterior. Si lo reinstalaste, también guarda tus archivos de antes (en Windows.old\\Users): mira ahí primero",
   "sys.hib": "Desactivar hibernación (hiberfil.sys)",
   "sys.hib_note": "Copia de la RAM en el disco: ocupa espacio y es un riesgo forense si el disco no está cifrado. También desactiva el 'inicio rápido'. Se reactiva con: powercfg /h on",
   "sys.dism": "Limpiar componentes viejos de Windows (DISM)",
@@ -854,5 +854,7 @@
   "dup.changed": "⚠ omitido, cambió desde el análisis: {path}",
   "harden.not_ours": "⚠ no se revirtió, no es un ajuste de Mapache: {what}",
   "harden.fw_previous": "Set-NetFirewallProfile (valores anteriores)",
-  "disk.counted_twice": "Suma {size} más de lo ocupado: los archivos comprimidos cuentan su tamaño completo y los que tienen varios nombres (enlaces duros), una vez por nombre."
+  "disk.counted_twice": "Suma {size} más de lo ocupado: los archivos comprimidos cuentan su tamaño completo y los que tienen varios nombres (enlaces duros), una vez por nombre.",
+  "cache.offline": "{name}: datos sin conexión de las webs",
+  "cache.offline_note": "Lo que guardan las webs para funcionar sin internet. Lo vuelven a descargar, pero lo que no hubieran sincronizado se pierde"
 }

@@ -87,7 +87,7 @@ def _unchanged(b) -> bool:
 def _delete_copies(keep, copies: list, log):
     """Delete the copies only while they, and the one that stays, are still what was compared."""
     for b in copies:
-        if _unchanged(keep) and _unchanged(b):
+        if _unchanged(keep) and _unchanged(b) and not _same_file(b, keep):
             del_files_clean_parent([disp(b.path)], log)
         else:
             log(t("dup.changed", path=disp(b.path)), YEL)

@@ -79,7 +79,7 @@ def detect(ctx) -> list:
                         action=clean_wu, admin=True, order=60)
     wold = SD + "\\Windows.old"
     if os.path.isdir(wold):
-        items.append(Item(G, t("sys.wold"), ctx.size(wold), "rec", t("sys.wold_note"),
+        items.append(Item(G, t("sys.wold"), ctx.size(wold), "opt", t("sys.wold_note"),
                           partial(del_windows_old, wold), admin=True, order=60))
     hib = stat_size(SD + "\\hiberfil.sys")
     if hib:

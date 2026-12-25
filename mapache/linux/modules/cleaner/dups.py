@@ -94,13 +94,21 @@ def _unchanged(b) -> bool:
     return st.st_size == b.size and abs(st.st_mtime - b.mtime) < 0.001
 
 
+def _same_file(a, b) -> bool:
+    """One file seen through two mounts of the same folder: deleting the "copy" would delete it."""
+    try:
+        return os.path.samefile(a.path, b.path)
+    except OSError:
+        return True
+
+
 def _delete_copies(keep, copies: list, log):
     """Delete the copies only while they, and the one that stays, are still what was compared."""
     if not _unchanged(keep):
         log(t("dup.changed", path=keep.path), YEL)
         return
     for b in copies:
-        if _unchanged(b):
+        if _unchanged(b) and not _same_file(b, keep):
             del_files_clean_parent([b.path], log)
         else:
             log(t("dup.changed", path=b.path), YEL)
@@ -117,10 +125,12 @@ def detect(ctx) -> list:
     items = []
     for g in find_duplicates(cands, ctx.tick):
         keep = min(g, key=lambda b: (b.ctime, len(b.path)))
-        copies = [b for b in g if b is not keep]
+        copies = [b for b in g if b is not keep and not _same_file(b, keep)]
+        if not copies:
+            continue
         dele = [b.path for b in copies]
         # Never preselected: two equal files in the user's folders may both be there for a reason.
-        note = t("dup.note", n=len(g), keep=keep.path, dele="; ".join(dele))
+        note = t("dup.note", n=len(copies) + 1, keep=keep.path, dele="; ".join(dele))
         if os.path.splitext(keep.path)[1].lower() in PROGRAM_EXT or _executable(keep.path):
             note += " · " + t("dup.program")
         items.append(Item("dup", t("dup.title", name=Path(keep.path).name), sum(map(stat_size, dele)), "opt",
