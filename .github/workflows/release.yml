@@ -52,6 +52,19 @@ jobs:
           Write-Host $out
           if ($out -notmatch "Mapache \d") { exit 1 }
 
+      - name: Try the main features
+        run: |
+          $env:PYTHONIOENCODING = "utf-8"
+          $disk = "" | & dist/mapache.exe disk --lang en | Out-String
+          Write-Host $disk
+          if ($LASTEXITCODE -ne 0 -or $disk -notmatch "MFT") { exit 1 }
+          "n`nn" | & dist/mapache.exe audit --lang en
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "" | & dist/mapache.exe clean --simulate --lang en
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "" | & dist/mapache.exe programs --simulate --lang en
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: windows
