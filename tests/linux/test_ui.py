@@ -156,6 +156,10 @@ class Guidance(Flow):
         self.assertTrue(self.start(["enter", "q"]).dry)
         self.assertFalse(self.start(["q"]).dry)  # the welcome is shown only once
 
+    def test_a_key_that_is_a_digit_but_not_a_number(self):
+        self.start(["²", "q"], welcomed=True)
+        self.assertIsNone(selector._parse_sel("²", 5))
+
     def test_first_time_start(self):
         self.assertFalse(self.start(["down", "enter", "q"]).dry)
 

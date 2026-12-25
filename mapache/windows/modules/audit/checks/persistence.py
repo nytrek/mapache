@@ -5,8 +5,8 @@ import re
 import time
 from pathlib import Path
 
-from ....core.fs import disp, exists, is_under, lp
-from ....core.lnk import lnk_target
+from ....core.fs import disp, exists, holds_mapache, is_under, lp
+from ....core.lnk import read_lnk
 from ....core.paths import DAY, LOCAL, PD, ROAMING, SD, TEMP, USERS, WIN
 from ....core.uninstaller import split_cmd
 from ....i18n import t
@@ -25,12 +25,12 @@ STARTUP_DIRS = [ROAMING / "Microsoft" / "Windows" / "Start Menu" / "Programs" / 
                 PD / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "StartUp"]
 
 LOLBIN = re.compile(
-    r"(powershell|pwsh)(\.exe)?\b.*(\s-e(nc|ncodedcommand)?\s|\s-w(indowstyle)?\s+hid|iex\b|invoke-expression|"
+    r"(powershell|pwsh)(\.exe)?\b.*(\s[-/]e(c|n[a-z]*)?\s|\s[-/]w[a-z]*\s+(h|1\b)|iex\b|invoke-expression|"
     r"downloadstring|downloadfile|frombase64string|invoke-webrequest|\biwr\b|net\.webclient)"
     r"|\bmshta(\.exe)?\b|\b(wscript|cscript)(\.exe)?\b.*\.(vbs|vbe|js|jse|wsf)"
     r"|\brundll32(\.exe)?\b.*\\(users|programdata|temp|appdata)\\|\brundll32(\.exe)?\b.*javascript:"
     r"|\bregsvr32(\.exe)?\b.*(/i:|scrobj|https?:)|\bcertutil(\.exe)?\b.*(urlcache|-decode)"
-    r"|\bbitsadmin(\.exe)?\b.*/transfer|cmd(\.exe)?\s+/c\s+.*(curl|powershell|certutil)", re.I)
+    r"|\bbitsadmin(\.exe)?\b.*/transfer|cmd(\.exe)?\x22?\s+/c\s+.*(curl|powershell|certutil)", re.I)
 STD_ROOT = {"windows", "program files", "program files (x86)", "programdata", "users", "$recycle.bin",
             "system volume information", "recovery", "perflogs", "$winreagent", "boot", "documents and settings"}
 PE_EXT = {".exe", ".dll", ".scr", ".com", ".cpl", ".sys"}
@@ -57,7 +57,7 @@ def resolve_exe(cmd: str) -> str:
     """Executable of a command line."""
     # expand variables only; stripping quotes here would break '"C:\x\a.exe" -arg'
     exe, _ = split_cmd(os.path.expandvars((cmd or "").strip()))
-    exe = exe.strip('"')
+    exe = exe.strip('"').removeprefix("\\??\\")  # the prefix of native paths would hide the folder
     if exe and not os.path.dirname(exe):
         for d in (WIN / "System32", WIN):
             cand = d / (exe if exe.lower().endswith(".exe") else exe + ".exe")
@@ -117,8 +117,8 @@ def startup_entries(f) -> list:
             except OSError:
                 pass
     for p in files:
-        target = lnk_target(p) if p.lower().endswith(".lnk") else p
-        entries.append((f"Startup '{os.path.basename(p)}'", target or p))
+        target, args = read_lnk(p) if p.lower().endswith(".lnk") else (p, "")
+        entries.append((f"Startup '{os.path.basename(p)}'", f'"{target}" {args}'.strip() if target else p))
     return entries
 
 
@@ -275,7 +275,7 @@ def winlogon(f):
 # --- hosts, proxy, certificates ---
 SECURITY_DOMAINS = re.compile(
     r"(windowsupdate\.|update\.microsoft\.com|wdcp\.microsoft|definitionupdates|smartscreen|"
-    r"wd\.microsoft|defender|malwarebytes|kaspersky|eset\.|avast|avg\.com|bitdefender|norton|mcafee|"
+    r"wd\.microsoft|defender|malwarebytes|kaspersky|\beset\.|avast|\bavg\.com|bitdefender|norton|mcafee|"
     r"sophos|virustotal|avira|trendmicro|emsisoft|hitmanpro)", re.I)
 
 
@@ -361,7 +361,7 @@ def recent_files(days: int = 14) -> list:
                     for e in it:
                         try:
                             if e.is_dir(follow_symlinks=False):
-                                if lvl < depth:
+                                if lvl < depth and not holds_mapache(e.path):
                                     stack.append((os.path.join(cur, e.name), lvl + 1))
                                 continue
                             ext = os.path.splitext(e.name)[1].lower()

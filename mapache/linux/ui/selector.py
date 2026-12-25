@@ -245,7 +245,7 @@ def _parse_sel(s: str, n: int):
         if m:
             a, b = sorted(map(int, m.groups()))
             out |= set(range(max(a, 1), min(b, n) + 1))
-        elif tok.isdigit():
+        elif tok.isdecimal():
             out.add(int(tok))
         else:
             return None
@@ -340,7 +340,7 @@ def _menu_numbers(title, options, subtitle):
         s = input(f"  {CYN}>{R} ").strip()
         if not s:
             return None
-        if s.isdigit() and 1 <= int(s) <= len(options):
+        if s.isdecimal() and 1 <= int(s) <= len(options):
             return options[int(s) - 1]["key"]
 
 
@@ -377,7 +377,7 @@ def menu(title: str, options: list, subtitle: str = "", start: int = 0, top=None
                 cur = 0
             elif k == "end":
                 cur = len(options) - 1
-            elif k.isdigit() and 1 <= int(k) <= len(options):
+            elif k.isdecimal() and 1 <= int(k) <= len(options):
                 return options[int(k) - 1]["key"]
             elif k in ("enter", "right", "space"):
                 return options[cur]["key"]

@@ -243,8 +243,8 @@ def kernel(admin: bool) -> list:
 def special_files(admin: bool) -> list:
     """Programs that run as root for anyone, and system files that anyone can change."""
     # Exit code 1 only means that some folder was unreadable.
-    code, text, _ = _run("find", "/usr", "/opt", "/etc", "-type", "f", "(", "-perm", "/6000", "-perm", "/111", "-printf",
-                         "s%p\\0", "-o", "-perm", "-0002", "-printf", "w%p\\0", ")")
+    code, text, _ = _run("find", "/usr", "/opt", "/etc", "-type", "f", "(", "(", "-perm", "/6000", "-perm", "/111",
+                         "-printf", "s%p\\0", ")", ",", "(", "-perm", "-0002", "-printf", "w%p\\0", ")", ")")
     if code == -1:
         return [F("unknown", "files_unknown")]
     rows = text.split("\0")

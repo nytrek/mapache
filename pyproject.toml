@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mapache"
-version = "0.8.1"
+version = "0.8.2"
 description = "Free up space, manage programs and check the security of Windows and Linux (terminal UI, zero dependencies)"
 readme = "README.md"
 license = "MIT"

@@ -259,8 +259,17 @@ def test_lnk_parsing():
     struct.pack_into("<I", hdr, 0, 0x4C)
     hdr[4:20] = LNK_CLSID
     struct.pack_into("<I", hdr, 0x14, 0x2)
-    assert parse_lnk(bytes(hdr) + li) == target
-    assert parse_lnk(b"garbage") is None
+    assert parse_lnk(bytes(hdr) + li) == (target, "")
+    assert parse_lnk(b"garbage") == (None, "")
+    args = "-ec SQBFAFgA"
+    strings = b"".join(struct.pack("<H", len(x)) + x.encode("utf-16-le") for x in ("a name", args))
+    struct.pack_into("<I", hdr, 0x14, 0x2 | 0x4 | 0x20 | 0x80)
+    full = bytes(hdr) + li + strings
+    assert parse_lnk(full) == (target, args)
+    struct.pack_into("<I", hdr, 0x14, 0xFF)
+    for n in range(len(full)):  # cut anywhere: never an exception
+        parse_lnk(full[:n])
+        parse_lnk((bytes(hdr) + li + strings)[:n])
 
 
 def test_program_filters_and_leftover_names():
@@ -375,6 +384,63 @@ def test_audit_helpers():
     assert is_unquoted(r"C:\Program Files\ExitLag\ExitLagPmService.exe")
     assert not is_unquoted(r'"C:\Program Files\A B\x.exe"') and not is_unquoted(r"C:\Windows\system32\svchost.exe -k x")
     assert parse_hosts("# c\n127.0.0.1 a b\n") == [("127.0.0.1", "a"), ("127.0.0.1", "b")]
+
+
+def test_audit_is_not_fooled():
+    import struct
+
+    from mapache.windows.core.lnk import LNK_CLSID
+    from mapache.windows.core.paths import USERS
+    from mapache.windows.modules.audit.checks import crypto, network, persistence
+    from mapache.windows.modules.audit.facts import Facts, batches
+    for cmd in ("powershell -ec SQBFAFgA", "powershell -win hidden -f a.ps1", "pwsh /enco AAAA",
+                '"C:\\Windows\\System32\\cmd.exe" /c powershell -f x.ps1'):
+        assert persistence.LOLBIN.search(cmd), cmd
+    assert not persistence.LOLBIN.search(r"powershell -ExecutionPolicy Bypass -File C:\x.ps1")
+    assert persistence.resolve_exe("\\??\\" + str(USERS / "evil.exe")) == str(USERS / "evil.exe")
+    assert not persistence.SECURITY_DOMAINS.search("www.reset.example")
+    assert persistence.SECURITY_DOMAINS.search("update.eset.com")
+    # a startup shortcut that hides the command in its arguments
+    base, args = b"C:\\Windows\\System32\\powershell.exe\0", "-enc SQBFAFgA"
+    hdr = bytearray(0x4C)
+    struct.pack_into("<I", hdr, 0, 0x4C)
+    hdr[4:20] = LNK_CLSID
+    struct.pack_into("<I", hdr, 0x14, 0x2 | 0x20 | 0x80)
+    info = struct.pack("<7I", 28 + len(base) + 1, 0x1C, 1, 0, 28, 0, 28 + len(base)) + base + b"\0"
+    lnk = _tmpdir() / "a.lnk"
+    lnk.write_bytes(bytes(hdr) + info + struct.pack("<H", len(args)) + args.encode("utf-16-le"))
+    f = Facts(admin=True, reg={})
+    f.startup_files = [str(lnk)]
+    assert persistence.run_entries(f).status == "fail"
+    # an empty list is an answer; a missing or failed one is not
+    empty = Facts(admin=True, ps={"tpm": None, "rootcerts": None, "wmi": None}, reg={})
+    assert [crypto.tpm(empty).status, persistence.rootcerts(empty).status, persistence.wmi(empty).status] == \
+        ["fail", "pass", "pass"]
+    empty.admin = False
+    assert persistence.wmi(empty).status == "unknown" and crypto.tpm(Facts(True, reg={})).status == "unknown"
+    ts = r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services"
+    local = r"HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server"
+    assert network.rdp(Facts(True, reg={local: {"fDenyTSConnections": 1}})).status == "pass"
+    assert network.rdp(Facts(True, reg={local: {"fDenyTSConnections": 1}, ts: {"fDenyTSConnections": 0}})).status == "fail"
+    paths = [f"C:\\folder\\{i}.dll" for i in range(500)]
+    parts = batches(paths, 2000)
+    assert [x for part in parts for x in part] == paths and all(len(json.dumps(x)) <= 2000 for x in parts)
+
+
+def test_odd_input_does_not_crash():
+    from mapache.windows import config
+    from mapache.windows.modules.harden.engine import FirewallOn
+    from mapache.windows.modules.optimize.rules import PROTECT
+    from mapache.windows.ui.selector import _parse_sel
+    assert _parse_sel("²", 5) is None and _parse_sel("2-99999999999", 5) == {2, 3, 4, 5}
+    old, config.CFG = config.CFG, _tmpdir() / "config.json"
+    try:
+        config.CFG.write_text("[]")
+        assert config.load() == {}
+    finally:
+        config.CFG = old
+    assert not PROTECT.search("Preset Manager") and PROTECT.search("ESET Security") and PROTECT.search("AVGUI.exe")
+    assert FirewallOn().revert({"profiles": None}, None) is False
 
 
 # --- Hardening ---

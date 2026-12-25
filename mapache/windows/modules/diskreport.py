@@ -18,6 +18,7 @@ from ..ui.console import (
     R,
     bar,
     hs,
+    safe,
     section,
     size_col,
     term_width,
@@ -53,6 +54,8 @@ def report_header(sc, admin, W):
         if missing > GB:
             print(f"  {YEL}{t('disk.unaccounted', size=hs(missing))}{R}")
             print(f"  {GRY}  {t('disk.unaccounted_why')}{R}")
+        elif missing < -GB:
+            print(f"  {GRY}{t('disk.counted_twice', size=hs(-missing))}{R}")
     if sc.cloud_bytes > 100 * MB:
         print(f"  {CYN}{t('disk.cloud', size=hs(sc.cloud_bytes))}{R}")
 
@@ -175,7 +178,7 @@ def report_types(sc, W):
               f"{bar(size / scanned, 24, col)}")
     top_ext = sorted(merged.items(), key=lambda kv: kv[1], reverse=True)[:10]
     print(f"\n  {GRY}{t('disk.top_ext')}{R} " + "  ".join(
-        f"{B}.{x or t('disk.no_ext')}{R} {GRY}{hs(v)}{R}" for x, v in top_ext))
+        f"{B}.{safe(x) or t('disk.no_ext')}{R} {GRY}{hs(v)}{R}" for x, v in top_ext))
 
 
 def report_files(sc, W, top):
@@ -186,7 +189,7 @@ def report_files(sc, W, top):
     path_w = max(30, W - 16)
     for size, path in biggest:
         p = disp(path)
-        folder, name = os.path.split(p)
+        folder, name = os.path.split(safe(p))
         room = path_w - len(name) - 1
         folder = folder if folder.endswith(os.sep) else folder + os.sep  # drive roots already end with a separator
         shown = (trunc(folder, room) if room > 8 else "") + f"{B}{name}{R}"
@@ -198,7 +201,7 @@ def report_denied(sc, admin, W):
         return
     section(t("disk.denied", n=f"{len(sc.denied):,}"), W)
     for p in sorted(sc.denied, key=len)[:5]:
-        print(f"  {GRY}{disp(p)}{R}")
+        print(f"  {GRY}{safe(disp(p))}{R}")
     if not admin:
         print(f"  {YEL}{t('disk.run_as_admin')}{R}")
 

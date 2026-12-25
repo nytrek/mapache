@@ -39,6 +39,7 @@ def check(cid: str, cat: str, weight: int, refs=(), harden: str = ""):
 
 def run_all(facts, only=None) -> list:
     from ....i18n import t
+    from ....ui.console import safe
     from . import crypto, defender, isolation, memory, network, persistence, system  # noqa: F401
     out = []
     for cid, cat, weight, refs, harden, fn in REGISTRY:
@@ -48,8 +49,8 @@ def run_all(facts, only=None) -> list:
             r = fn(facts)
         except Exception as e:  # a broken check must not stop the audit
             r = R("unknown", t("audit.rule_error", err=f"{type(e).__name__}: {e}"))
-        out.append(Result(cid, cat, r.weight if r.weight is not None else weight, r.status, r.detail,
-                          list(r.items), r.admin, refs, harden))
+        out.append(Result(cid, cat, r.weight if r.weight is not None else weight, r.status, safe(r.detail),
+                          [safe(x) for x in r.items], r.admin, refs, harden))
     return out
 
 

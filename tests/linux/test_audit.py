@@ -2,6 +2,7 @@
 import base64
 import json
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -73,6 +74,22 @@ class Honesty(unittest.TestCase):
 
     def test_without_root_the_accounts_stay_open(self):
         self.assertEqual(keys(audit.accounts(False)).get("accounts_root"), "unknown")
+
+
+class SpecialFiles(unittest.TestCase):
+    def test_root_program_that_anyone_can_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp, "tool")
+            f.touch()
+            f.chmod(0o4777)
+            real = audit._run
+
+            def run(*cmd):
+                if cmd[0] != "find":
+                    return 0, "", ""
+                return real(*(tmp if x == "/usr" else x for x in cmd if x not in ("/opt", "/etc")))
+            with mock.patch.object(audit, "_run", run):
+                self.assertEqual(keys(audit.special_files(False)), {"files_open": "bad"})
 
 
 class Texts(unittest.TestCase):

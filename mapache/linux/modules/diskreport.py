@@ -196,10 +196,14 @@ def _places():
 def compute_places(sc) -> list:
     """[(id, net bytes, [top sub-folders when the place is a "rest" bucket])], largest first."""
     entries, seen = [], set()
+    top = os.path.realpath(sc.root)
     for pid, paths in _places():
         for p in paths:
             real = os.path.realpath(p)
-            if real in seen or not is_under(real, sc.root):
+            if not is_under(real, top):
+                continue
+            real = os.path.normpath(os.path.join(sc.root, os.path.relpath(real, top)))  # /home can be a link
+            if real in seen:
                 continue
             size = sc.size(real)
             if size is None:
@@ -219,7 +223,7 @@ def compute_places(sc) -> list:
         extras = []
         if pid in ("home", "other_sys"):  # "rest of ..." buckets: name what is in them
             root = next(p for q, p, _ in entries if q == pid)
-            kids = [k for k in sc.children.get(root, ()) if os.path.realpath(k) not in known
+            kids = [k for k in sc.children.get(root, ()) if k not in known
                     and not any(is_under(q, k) for q in known)]
             kids.sort(key=lambda k: -sc.total.get(k, 0))
             extras = [(_base(k), sc.total.get(k, 0)) for k in kids[:5] if sc.total.get(k, 0) >= 100 * MB]

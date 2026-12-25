@@ -13,7 +13,7 @@ def _real_user() -> tuple:
     if IS_ROOT:
         for var in ("SUDO_UID", "PKEXEC_UID"):
             v = ENV(var, "")
-            if v.isdigit() and int(v) != 0:
+            if v.isdecimal() and int(v) != 0:
                 uid = int(v)
                 break
     if uid is None:

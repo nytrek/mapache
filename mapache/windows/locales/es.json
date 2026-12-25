@@ -852,5 +852,7 @@
   "optimize.tasks.breaks_medium": "⚠ es un ACTUALIZADOR: dejarás de recibir actualizaciones automáticas, también las de seguridad; actualízalo a mano o reactívalo con Deshacer",
   "fs.is_link": "⚠ omitido, es un enlace a otra carpeta: {path}",
   "dup.changed": "⚠ omitido, cambió desde el análisis: {path}",
-  "harden.not_ours": "⚠ no se revirtió, no es un ajuste de Mapache: {what}"
+  "harden.not_ours": "⚠ no se revirtió, no es un ajuste de Mapache: {what}",
+  "harden.fw_previous": "Set-NetFirewallProfile (valores anteriores)",
+  "disk.counted_twice": "Suma {size} más de lo ocupado: los archivos comprimidos cuentan su tamaño completo y los que tienen varios nombres (enlaces duros), una vez por nombre."
 }

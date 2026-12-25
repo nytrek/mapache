@@ -67,9 +67,13 @@ def netbios(f):
 @check("rdp", "network", 3, refs=("ATT&CK T1021.001",), harden="net.rdp_off")
 def rdp(f):
     deny = f.val(r"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections")
+    policy = f.values(r"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services")
+    deny = policy.get("fDenyTSConnections", deny)  # a policy wins over the setting
     if deny in (1, None):
         return R("pass", t("audit.off"))
-    nla = f.val(r"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp", "UserAuthentication")
+    nla = policy.get("UserAuthentication")
+    if nla is None:
+        nla = f.val(r"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp", "UserAuthentication")
     return R("warn", t("audit.rdp.nla")) if nla == 1 else R("fail", t("audit.rdp.no_nla"))
 
 

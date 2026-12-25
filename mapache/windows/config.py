@@ -8,9 +8,10 @@ CFG = APP_DIR / "config.json"
 
 def load() -> dict:
     try:
-        return json.loads(CFG.read_text(encoding="utf-8"))
+        data = json.loads(CFG.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 def save(**changes):
