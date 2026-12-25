@@ -106,8 +106,11 @@ def main_menu(ctx: Ctx):
             soon = [*(f"  {YEL}{x}{R}" for x in screen.wrap(t("home.tip"), min(screen.size()[0], 110) - 5)), "", *soon]
         if not scan.scanner_exe():
             soon = [*(f"  {YEL}{x}{R}" for x in screen.wrap(t("home.no_rust"), min(screen.size()[0], 110) - 5)), "", *soon]
-        choice = selector.menu(APP_NAME.upper(), opts, f"v{__version__}", start=last, top=_home_top(ctx), after=soon,
-                               topic="home", home=True, note=note, keys=foot, hotkeys={"s": "simulate", "i": "lang", **({} if ctx.admin else {"a": "admin"})})
+        try:
+            choice = selector.menu(APP_NAME.upper(), opts, f"v{__version__}", start=last, top=_home_top(ctx), after=soon,
+                                   topic="home", home=True, note=note, keys=foot, hotkeys={"s": "simulate", "i": "lang", **({} if ctx.admin else {"a": "admin"})})
+        except KeyboardInterrupt:  # nothing is running here: just quit
+            return
         note = ""
         if choice is None:
             return

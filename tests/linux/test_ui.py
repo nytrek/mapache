@@ -176,6 +176,10 @@ class Guidance(Flow):
             app.main(again.call_args.args[0])
         self.assertEqual((done, self.keys), ([True], []))  # still a simulation, and the menu was shown
 
+    def test_ctrl_c_at_home_just_quits(self):
+        with mock.patch.object(selector, "read_key", side_effect=KeyboardInterrupt):
+            self.start([], welcomed=True)
+
     def test_toggling_simulation_says_so(self):
         self.assertFalse(self.start(["s", "s", "q"], welcomed=True).dry)
         self.assertIn(t("home.sim_on"), self.text(1))
